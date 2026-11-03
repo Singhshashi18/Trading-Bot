@@ -1,0 +1,4 @@
+import type {TradingEvent} from '../lib/types';
+export default function LiveAlertStream({events}: {events: TradingEvent[]}) {
+  return <section className="panel terminal"><div className="panel-heading"><h2>Live alert stream</h2><span className="badge">{events.length} EVENTS</span></div><ol aria-label="Recent trading events">{events.slice().reverse().map((e, i) => <li key={`${e.timestamp}-${i}`}><time>{e.timestamp ? new Date(e.timestamp).toLocaleTimeString() : '—'}</time><b className={e.event.includes('REJECT') || e.event.includes('CIRCUIT') ? 'warning' : 'positive'}>{e.event.replaceAll('_', ' ')}</b><pre>{typeof e.payload === 'string' ? e.payload : JSON.stringify(e.payload, null, 2)}</pre></li>)}</ol>{!events.length && <div className="empty"><h3>Listening for activity</h3><p>Raw alerts, parsed parameters, fills and risk events appear here.</p></div>}</section>;
+}

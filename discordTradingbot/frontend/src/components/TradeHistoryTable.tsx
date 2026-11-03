@@ -1,0 +1,4 @@
+import {money, type Trade} from '../lib/types';
+export default function TradeHistoryTable({trades}: {trades: Trade[]}) {
+  return <section className="panel"><div className="panel-heading"><h2>Execution history</h2><span className="muted">Newest first · includes entry fees</span></div><div className="table-scroll"><table><thead><tr><th>Time</th><th>Contract</th><th>Side</th><th>Qty</th><th>Fill</th><th>Fees</th><th>Net realized</th></tr></thead><tbody>{trades.map(t => <tr key={t.id}><td>{new Date(t.created_at).toLocaleString()}</td><td>{t.contract_key}</td><td><span className={`badge ${t.side === 'BUY' ? 'cyan' : 'warning'}`}>{t.side}</span></td><td>{t.quantity}</td><td>{money(t.price)}</td><td>{money(t.fee)}</td><td className={Number(t.pnl) >= 0 ? 'positive' : 'negative'}>{money(t.pnl)}</td></tr>)}</tbody></table></div>{!trades.length && <p className="empty">No executions recorded in this account.</p>}</section>;
+}
