@@ -1,0 +1,56 @@
+import json
+from datetime import datetime, timezone
+import httpx
+import pytest
+from src.config import Settings
+from src.brokers.webull import WebullBroker, sign_request
+from src.models.schemas import OrderRequest
+from src.brokers.symbols import occ_symbol
+from test_paper_broker import contract
+
+
+def test_official_signature_vector():
+    headers = {'host': 'api.webull.com', 'x-app-key': '776da210ab4a452795d74e726ebd74b6', 'x-timestamp': '2022-01-04T03:55:31Z',
+        'x-signature-version': '1.0', 'x-signature-algorithm': 'HMAC-SHA1', 'x-signature-nonce': '48ef5afed43d4d91ae514aaeafbc29ba'}
+    # Published Webull signature example, not a recomputed expected value.
+    value = sign_request('/trade/place_order', {'a1': 'webull', 'a2': '123', 'a3': 'xxx', 'q1': 'yyy'},
+        '{"k1":123,"k2":"this is the api request body","k3":true,"k4":{"foo":[1,2]}}', headers, '0f50a2e853334a9aae1a783bee120c1f')
+    assert value == 'kvlS6opdZDhEBo5jq40nHYXaLvM='
+
+
+@pytest.mark.asyncio
+async def test_wire_contract_and_sandbox():
+    c = contract()
+    requests = []
+    def handler(req):
+        requests.append(req)
+        assert req.url.host == 'api.sandbox.webull.com'
+        assert req.headers['x-signature-algorithm'] == 'HMAC-SHA256'
+        assert req.headers['x-signature'] and req.headers['x-signature-nonce']
+        path = req.url.path
+        if path.endswith('/balances/get'):
+            return httpx.Response(200, json={'account_currency_assets': [{'currency': 'USD', 'cash_balance': '25000', 'option_buying_power': '24000'}]})
+        if path.endswith('/contracts/list'):
+            return httpx.Response(200, json=[{'symbol': occ_symbol(c)}])
+        if path.endswith('/snapshots/list'):
+            return httpx.Response(200, json=[{'symbol': occ_symbol(c), 'bid': '1.95', 'ask': '2', 'quote_time': int(datetime.now(timezone.utc).timestamp() * 1000)}])
+        if path.endswith('/place'):
+            payload = json.loads(req.content)
+            assert payload['new_orders'][0]['position_intent'] == 'BUY_TO_OPEN'
+            return httpx.Response(200, json={})
+        if path.endswith('/orders/get'):
+            return httpx.Response(200, json={'client_order_id': 'test', 'status': 'FILLED', 'filled_quantity': '2', 'filled_price': '2'})
+        raise AssertionError(path)
+    settings = Settings(webull_app_key='test', webull_app_secret='test', webull_account_id='test', _env_file=None)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        broker = WebullBroker(settings, client)
+        assert await broker.get_balance() == 24000
+        assert (await broker.get_option_chain('SPY'))[0].contract == c
+        result = await broker.place_limit_order(OrderRequest(contract=c, side='BUY', quantity=2, limit_price=2, reference_price=2, client_order_id='test'))
+        assert result.filled_quantity == 2
+    assert len({r.headers['x-signature-nonce'] for r in requests}) == len(requests)
+
+
+def test_live_requires_opt_in():
+    with pytest.raises(ValueError, match='disabled'):
+        WebullBroker(Settings(webull_paper_trading=False, _env_file=None))

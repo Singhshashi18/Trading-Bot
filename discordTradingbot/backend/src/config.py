@@ -29,3 +29,5 @@ class Settings(BaseSettings):
     schwab_refresh_token: SecretStr = SecretStr('')
     schwab_redirect_uri: str = 'https://127.0.0.1/callback'
     discord_log_webhook_url: SecretStr = SecretStr('')
+    webull_access_token: SecretStr = SecretStr('')
+    webull_signature_algorithm: Literal['HMAC-SHA256', 'HMAC-SHA1'] = 'HMAC-SHA256'
