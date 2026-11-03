@@ -8,8 +8,8 @@ CONTRACT = re.compile(r'\$?(?P<symbol>[A-Z]{1,6})\s+(?P<strike>\d+(?:\.\d+)?)\s*
 EXPIRY = re.compile(r'\b(?:(?P<iso>\d{4}-\d{2}-\d{2})|(?P<month>\d{1,2})/(?P<day>\d{1,2})(?:/(?P<year>\d{2,4}))?)\b')
 PRICE = re.compile(r'(?:@|\bAT\b|\bLIMIT\b)\s*\$?(\d+(?:\.\d+)?)', re.I)
 FOLLOWUPS = (
-    (r'\b(?:ALL[ _-]?OUT|CLOSE(?: ALL)?|EXIT)\b', SignalAction.ALL_OUT),
-    (r'\b(?:MOVE[ _-]?STOP[ _-]?(?:TO[ _-]?)?(?:BREAKEVEN|BE)|STOP[ _-]?(?:TO[ _-]?)?(?:BREAKEVEN|BE)|BREAKEVEN)\b', SignalAction.MOVE_STOP_BREAKEVEN),
+    (r'\b(?:ALL[ _-]?OUT|CLOSE(?: ALL)?|EXIT|STC)\b', SignalAction.ALL_OUT),
+    (r'\b(?:MOVE[ _-]?STOP[ _-]?(?:TO|AT)?[ _-]?(?:BREAK[ _-]?EVEN|BE)|STOP[ _-]?(?:TO|AT)?[ _-]?(?:BREAK[ _-]?EVEN|BE)|BREAK[ _-]?EVEN)\b', SignalAction.MOVE_STOP_BREAKEVEN),
     (r'\bTRIM\b', SignalAction.TRIM),
     (r'\bRELOAD\b', SignalAction.RELOAD),
 )
@@ -44,7 +44,7 @@ def parse_regex(text: str, now: datetime | None = None) -> TradeSignal | None:
     if len(actions) > 1 or (matches and contract is None):
         return None
     action = actions[0] if actions else SignalAction.ENTRY
-    if not matches and action != SignalAction.ENTRY and re.search(r'\b[A-Z]{2,6}\b', text, re.I) and re.sub(r'(?i)ALL[ _-]?OUT|CLOSE(?: ALL)?|EXIT|MOVE|STOP|TO|BREAKEVEN|BE|TRIM|RELOAD|\d+%|\s+', '', text).strip():
+    if not matches and action != SignalAction.ENTRY and re.search(r'\b[A-Z]{2,6}\b', text, re.I) and re.sub(r'(?i)ALL[ _-]?OUT|CLOSE(?: ALL)?|EXIT|STC|MOVE|STOP|TO|AT|BREAK[ _-]?EVEN|BREAK|EVEN|BE|TRIM|RELOAD|\d+%|\s+', '', text).strip():
         return None
     price = PRICE.search(text)
     limit = Decimal(price[1]) if price else None

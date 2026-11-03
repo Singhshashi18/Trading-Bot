@@ -20,7 +20,19 @@ def test_entries(symbol, kind, expected):
     assert signal.limit_price == Decimal('2.50')
 
 
-@pytest.mark.parametrize('text,action', [('TRIM 50%', 'TRIM'), ('ALL OUT', 'ALL_OUT'), ('MOVE STOP BREAKEVEN', 'MOVE_STOP_BREAKEVEN'), ('stop to BE', 'MOVE_STOP_BREAKEVEN'), ('RELOAD SPY 600C 2026-11-06 @ 2', 'RELOAD')])
+@pytest.mark.parametrize('text,action', [
+    ('TRIM 50%', 'TRIM'),
+    ('TRIM', 'TRIM'),
+    ('ALL OUT', 'ALL_OUT'),
+    ('EXIT', 'ALL_OUT'),
+    ('CLOSE ALL', 'ALL_OUT'),
+    ('STC', 'ALL_OUT'),
+    ('MOVE STOP BREAKEVEN', 'MOVE_STOP_BREAKEVEN'),
+    ('stop to BE', 'MOVE_STOP_BREAKEVEN'),
+    ('STOP AT BE', 'MOVE_STOP_BREAKEVEN'),
+    ('STOP TO BREAK EVEN', 'MOVE_STOP_BREAKEVEN'),
+    ('RELOAD SPY 600C 2026-11-06 @ 2', 'RELOAD'),
+])
 def test_followups(text, action):
     assert parse_regex(text, NOW).action == action
 
