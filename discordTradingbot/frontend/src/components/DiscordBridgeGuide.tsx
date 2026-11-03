@@ -23,83 +23,93 @@ export default function DiscordBridgeGuide({ token }: { token: string }) {
   }'`;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      <div className="panel">
-        <div className="panel-heading">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <RadioIcon className="w-4 h-4 cyan" />
-            <h2>Discord Alert Scraper Bridge Integration</h2>
+    <div className="space-y-6">
+      <div className="bg-[#1B263B] border border-[#415A77]/40 rounded-2xl overflow-hidden shadow-lg">
+        <div className="px-6 py-4 border-b border-[#415A77]/40 bg-[#1B263B]/90 flex justify-between items-center gap-3">
+          <div className="flex items-center gap-2">
+            <RadioIcon className="w-4 h-4 text-[#D4C4A8]" />
+            <h2 className="text-sm font-bold text-[#F4F1DE] tracking-tight">Discord Scraper Bridge Integration</h2>
           </div>
-          <span className="badge positive">DECOUPLED ARCHITECTURE</span>
+          <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#0D1B2A] border border-[#778D7A]/50 text-[#778D7A]">
+            DECOUPLED ARCHITECTURE
+          </span>
         </div>
-        <div style={{ padding: '24px' }}>
-          <p className="muted" style={{ fontSize: '14px', lineHeight: '1.6', marginBottom: '20px' }}>
-            Because you are a member/subscriber in the private Discord server (not a server administrator), the bot cannot use a server-level bot token. Instead, signals are scraped safely from your client device and forwarded to the local ingestion API:
+
+        <div className="p-6">
+          <p className="text-sm text-[#8E9AAF] mb-6 leading-relaxed">
+            Because you are a member in the private Discord server (not a server admin), the bot cannot use a server-level bot token. Signals are captured securely from your client device and forwarded to the local ingestion API:
           </p>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px', marginBottom: '28px' }}>
-            <div style={{ background: 'var(--surface-card)', border: '1px solid var(--line)', borderRadius: '10px', padding: '20px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-                <span className="brand-mark" style={{ width: '32px', height: '32px', fontSize: '16px' }}>1</span>
-                <strong style={{ fontSize: '15px' }}>Chrome / Edge Extension</strong>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            <div className="bg-[#0D1B2A] border border-[#415A77]/40 rounded-xl p-5 shadow-md">
+              <div className="flex items-center gap-2.5 mb-3">
+                <span className="w-7 h-7 rounded-lg bg-[#D4C4A8] text-[#0D1B2A] font-bold flex items-center justify-center text-xs">
+                  1
+                </span>
+                <strong className="text-sm text-[#F4F1DE]">Chrome / Edge Extension</strong>
               </div>
-              <p className="muted" style={{ fontSize: '12px', lineHeight: '1.5', marginBottom: '14px' }}>
-                Recommended primary method. Seamlessly captures messages from Discord Web in Chrome/Edge and forwards them instantly via the local loopback.
+              <p className="text-xs text-[#8E9AAF] mb-4 leading-relaxed">
+                Recommended primary option. Captures messages in Discord Web and forwards them to the local gateway instantly.
               </p>
-              <ol style={{ paddingLeft: '18px', fontSize: '12px', color: 'var(--text)', lineHeight: '1.8' }}>
-                <li>Open <code>chrome://extensions</code> in your browser</li>
+              <ol className="text-xs text-[#F4F1DE] space-y-1.5 pl-4 list-decimal">
+                <li>Open <code className="text-[#D4C4A8]">chrome://extensions</code></li>
                 <li>Enable <b>Developer mode</b> (toggle in top right)</li>
                 <li>Click <b>Load unpacked</b></li>
-                <li>Select folder: <code>scripts/discord_bridge/chrome_extension/</code></li>
-                <li>Click extension icon, enter token, click Save</li>
+                <li>Select folder: <code className="text-[#D4C4A8]">scripts/discord_bridge/chrome_extension/</code></li>
+                <li>Open extension popup and save your trading token</li>
               </ol>
             </div>
 
-            <div style={{ background: 'var(--surface-card)', border: '1px solid var(--line)', borderRadius: '10px', padding: '20px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-                <span className="brand-mark" style={{ width: '32px', height: '32px', fontSize: '16px' }}>2</span>
-                <strong style={{ fontSize: '15px' }}>Desktop Notification Listeners</strong>
+            <div className="bg-[#0D1B2A] border border-[#415A77]/40 rounded-xl p-5 shadow-md">
+              <div className="flex items-center gap-2.5 mb-3">
+                <span className="w-7 h-7 rounded-lg bg-[#D4C4A8] text-[#0D1B2A] font-bold flex items-center justify-center text-xs">
+                  2
+                </span>
+                <strong className="text-sm text-[#F4F1DE]">Desktop Notification Listeners</strong>
               </div>
-              <p className="muted" style={{ fontSize: '12px', lineHeight: '1.5', marginBottom: '14px' }}>
-                Cross-platform native launchers that monitor Discord desktop app popups and toast notifications without touching Discord internals.
+              <p className="text-xs text-[#8E9AAF] mb-3 leading-relaxed">
+                Cross-platform native launchers that monitor Discord desktop toast popups without touching Discord internals.
               </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div style={{ background: 'var(--base)', padding: '8px 12px', borderRadius: '6px', fontSize: '11px', fontFamily: 'monospace' }}>
-                  <b className="cyan">Windows 1-Click:</b> <code>scripts/discord_bridge/start_bridge.bat</code>
+              <div className="space-y-2 text-xs font-mono">
+                <div className="bg-[#1B263B] p-2.5 rounded-lg border border-[#415A77]/30">
+                  <span className="text-[#D4C4A8] font-bold block mb-0.5">Windows 1-Click:</span>
+                  <code className="text-[#F4F1DE]">scripts/discord_bridge/start_bridge.bat</code>
                 </div>
-                <div style={{ background: 'var(--base)', padding: '8px 12px', borderRadius: '6px', fontSize: '11px', fontFamily: 'monospace' }}>
-                  <b className="cyan">macOS Launcher:</b> <code>scripts/discord_bridge/start_bridge.command</code>
+                <div className="bg-[#1B263B] p-2.5 rounded-lg border border-[#415A77]/30">
+                  <span className="text-[#D4C4A8] font-bold block mb-0.5">macOS Launcher:</span>
+                  <code className="text-[#F4F1DE]">scripts/discord_bridge/start_bridge.command</code>
                 </div>
-                <div style={{ background: 'var(--base)', padding: '8px 12px', borderRadius: '6px', fontSize: '11px', fontFamily: 'monospace' }}>
-                  <b className="cyan">Linux Shell:</b> <code>scripts/discord_bridge/start_bridge.sh</code>
+                <div className="bg-[#1B263B] p-2.5 rounded-lg border border-[#415A77]/30">
+                  <span className="text-[#D4C4A8] font-bold block mb-0.5">Linux Shell:</span>
+                  <code className="text-[#F4F1DE]">scripts/discord_bridge/start_bridge.sh</code>
                 </div>
               </div>
             </div>
           </div>
 
-          <div style={{ borderTop: '1px solid var(--line)', paddingTop: '20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <TerminalIcon className="w-4 h-4 cyan" />
-                <strong style={{ fontSize: '14px' }}>Direct Ingestion API Format</strong>
+          <div className="border-t border-[#415A77]/30 pt-5">
+            <div className="flex justify-between items-center mb-3">
+              <div className="flex items-center gap-2">
+                <TerminalIcon className="w-4 h-4 text-[#D4C4A8]" />
+                <strong className="text-sm text-[#F4F1DE]">Direct Ingestion Endpoint</strong>
               </div>
               <button
                 type="button"
                 onClick={() => copy(curlExample, 'curl')}
-                style={{ fontSize: '11px', padding: '4px 10px', minHeight: '28px' }}
+                className="px-3 py-1 rounded text-xs font-semibold bg-[#415A77]/20 hover:bg-[#415A77] text-[#F4F1DE] border border-[#415A77]/50 transition-colors flex items-center gap-1.5"
               >
                 {copied === 'curl' ? (
                   <>
-                    <CheckCircleIcon className="w-3 h-3 positive" /> Copied!
+                    <CheckCircleIcon className="w-3.5 h-3.5 text-[#778D7A]" /> Copied!
                   </>
                 ) : (
                   <>
-                    <KeyIcon className="w-3 h-3" /> Copy cURL
+                    <KeyIcon className="w-3.5 h-3.5 text-[#D4C4A8]" /> Copy cURL
                   </>
                 )}
               </button>
             </div>
-            <pre style={{ background: 'var(--base)', border: '1px solid var(--line)', borderRadius: '8px', padding: '16px', overflowX: 'auto', fontFamily: 'monospace', fontSize: '12px', color: '#93C5FD' }}>
+            <pre className="p-4 bg-[#0D1B2A] border border-[#415A77]/40 rounded-xl font-mono text-xs text-[#D4C4A8] overflow-x-auto leading-relaxed">
               {curlExample}
             </pre>
           </div>

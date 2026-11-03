@@ -156,34 +156,43 @@ export default function Home() {
     }
   };
 
+  // LOGIN SCREEN
   if (!token) {
     return (
-      <div className="login-wrapper">
-        <main className="login">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div className="brand-mark">D</div>
-            <span className="badge positive">
-              <i className="pulse" /> DESK READY
+      <div className="min-h-screen bg-[#0D1B2A] flex items-center justify-center p-4">
+        <main className="bg-[#1B263B] border border-[#415A77]/50 rounded-3xl p-8 sm:p-10 max-w-md w-full shadow-2xl backdrop-blur-xl relative">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4C4A8] to-[#C2AF8F] text-[#0D1B2A] font-black flex items-center justify-center text-2xl shadow-lg border border-[#F4F1DE]/20">
+              D
+            </div>
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border border-[#778D7A]/50 bg-[#778D7A]/15 text-[#778D7A]">
+              <span className="w-2 h-2 rounded-full bg-[#778D7A] animate-pulse-subtle" />
+              DESK ONLINE
             </span>
           </div>
-          <p className="eyebrow">DESHANN / PRIVATE TRADING DESK</p>
-          <h1>
-            Your execution.
-            <br />
-            Under control.
-          </h1>
-          <p>
-            Connect to the local execution engine to monitor Discord signals, risk parameters, and order fills.
+
+          <p className="text-[11px] font-bold text-[#8E9AAF] tracking-widest uppercase">
+            DESHANN JACKSON &middot; PRIVATE TRADING DESK
           </p>
+          <h1 className="text-3xl font-extrabold text-[#F4F1DE] tracking-tight mt-2 mb-3 leading-tight">
+            Your execution.<br />Under control.
+          </h1>
+          <p className="text-sm text-[#8E9AAF] leading-relaxed mb-6">
+            Connect to the local execution engine to monitor Discord signals, risk parameters, and broker orders.
+          </p>
+
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
               setToken(draftToken);
               setDraftToken('');
             }}
+            className="space-y-4"
           >
-            <label htmlFor="api-token">Trading API token</label>
-            <div style={{ position: 'relative' }}>
+            <div>
+              <label htmlFor="api-token" className="block text-xs font-bold text-[#F4F1DE] uppercase tracking-wider mb-2">
+                Trading API token
+              </label>
               <input
                 id="api-token"
                 type="password"
@@ -194,22 +203,26 @@ export default function Home() {
                 placeholder="Enter 16+ character bearer token"
                 value={draftToken}
                 onChange={(e) => setDraftToken(e.target.value)}
-                style={{ fontFamily: 'monospace' }}
+                className="w-full px-4 py-3 rounded-xl bg-[#0D1B2A] border border-[#415A77]/60 text-[#F4F1DE] font-mono text-sm focus:outline-none focus:border-[#D4C4A8] focus:ring-1 focus:ring-[#D4C4A8]"
               />
+              <small className="text-[11px] text-[#8E9AAF] mt-1.5 block">
+                Kept in memory for this tab. Reloading signs you out.
+              </small>
             </div>
-            <small>Kept in memory for this tab. Reloading signs you out.</small>
 
-            <button type="submit" className="primary">
+            <button
+              type="submit"
+              className="w-full py-3.5 px-4 rounded-xl text-sm font-bold bg-[#D4C4A8] hover:bg-[#F4F1DE] text-[#0D1B2A] transition-all duration-200 shadow-xl flex items-center justify-center gap-2 cursor-pointer"
+            >
               <LockIcon className="w-4 h-4" /> Connect trading desk →
             </button>
 
             <button
               type="button"
-              className="preset-chip"
               onClick={() => setDraftToken('local-test-token-1234567890abcdef')}
+              className="w-full py-2.5 px-3 rounded-lg text-xs font-semibold text-[#D4C4A8] bg-[#D4C4A8]/10 hover:bg-[#D4C4A8]/20 border border-dashed border-[#D4C4A8]/50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              <KeyIcon className="w-3 h-3" style={{ display: 'inline', marginRight: '6px' }} />
-              Fill Local Test Token (1234567890abcdef)
+              <KeyIcon className="w-3.5 h-3.5" /> Fill Local Test Token (1234567890abcdef)
             </button>
           </form>
         </main>
@@ -217,179 +230,209 @@ export default function Home() {
     );
   }
 
+  // MAIN TRADING COCKPIT VIEW
   return (
-    <main className="cockpit">
-      <BotStatusBar
-        status={status}
-        connected={connected}
-        busy={busy}
-        onPause={() =>
-          void act(
-            () => request('control/pause', 'POST', { paused: status?.state !== 'PAUSED' }),
-            'Entry control updated.'
-          )
-        }
-        onKill={() => setKillOpen(true)}
-        onSettings={() => setSettingsOpen(true)}
-      />
+    <div className="min-h-screen bg-[#0D1B2A] text-[#F4F1DE] antialiased">
+      <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <BotStatusBar
+          status={status}
+          connected={connected}
+          busy={busy}
+          onPause={() =>
+            void act(
+              () => request('control/pause', 'POST', { paused: status?.state !== 'PAUSED' }),
+              'Entry control updated.'
+            )
+          }
+          onKill={() => setKillOpen(true)}
+          onSettings={() => setSettingsOpen(true)}
+        />
 
-      <nav className="nav-tabs" aria-label="Trading Desk Views">
-        <button
-          className={`tab-btn ${activeTab === 'cockpit' ? 'active' : ''}`}
-          onClick={() => setActiveTab('cockpit')}
-        >
-          <ActivityIcon className="w-4 h-4" />
-          Trading Cockpit
-        </button>
-        <button
-          className={`tab-btn ${activeTab === 'alerts' ? 'active' : ''}`}
-          onClick={() => setActiveTab('alerts')}
-        >
-          <TerminalIcon className="w-4 h-4" />
-          Alert Stream &amp; Simulator ({events.length})
-        </button>
-        <button
-          className={`tab-btn ${activeTab === 'trades' ? 'active' : ''}`}
-          onClick={() => setActiveTab('trades')}
-        >
-          <ZapIcon className="w-4 h-4" />
-          Executions ({trades.length})
-        </button>
-        <button
-          className={`tab-btn ${activeTab === 'risk' ? 'active' : ''}`}
-          onClick={() => setActiveTab('risk')}
-        >
-          <ShieldIcon className="w-4 h-4" />
-          Risk &amp; Broker Engine
-        </button>
-        <button
-          className={`tab-btn ${activeTab === 'bridge' ? 'active' : ''}`}
-          onClick={() => setActiveTab('bridge')}
-        >
-          <RadioIcon className="w-4 h-4" />
-          Discord Bridge Hub
-        </button>
-      </nav>
+        {/* WORKSTATION TABS */}
+        <nav className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-[#415A77]/30 mb-6" aria-label="Trading Desk Views">
+          <button
+            onClick={() => setActiveTab('cockpit')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              activeTab === 'cockpit'
+                ? 'bg-[#1B263B] text-[#D4C4A8] border border-[#D4C4A8]/50 shadow-md'
+                : 'text-[#8E9AAF] hover:text-[#F4F1DE] hover:bg-[#1B263B]/50'
+            }`}
+          >
+            <ActivityIcon className="w-4 h-4" />
+            Trading Cockpit
+          </button>
+          <button
+            onClick={() => setActiveTab('alerts')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              activeTab === 'alerts'
+                ? 'bg-[#1B263B] text-[#D4C4A8] border border-[#D4C4A8]/50 shadow-md'
+                : 'text-[#8E9AAF] hover:text-[#F4F1DE] hover:bg-[#1B263B]/50'
+            }`}
+          >
+            <TerminalIcon className="w-4 h-4" />
+            Alert Stream &amp; Simulator ({events.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('trades')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              activeTab === 'trades'
+                ? 'bg-[#1B263B] text-[#D4C4A8] border border-[#D4C4A8]/50 shadow-md'
+                : 'text-[#8E9AAF] hover:text-[#F4F1DE] hover:bg-[#1B263B]/50'
+            }`}
+          >
+            <ZapIcon className="w-4 h-4" />
+            Executions ({trades.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('risk')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              activeTab === 'risk'
+                ? 'bg-[#1B263B] text-[#D4C4A8] border border-[#D4C4A8]/50 shadow-md'
+                : 'text-[#8E9AAF] hover:text-[#F4F1DE] hover:bg-[#1B263B]/50'
+            }`}
+          >
+            <ShieldIcon className="w-4 h-4" />
+            Risk &amp; Broker Engine
+          </button>
+          <button
+            onClick={() => setActiveTab('bridge')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              activeTab === 'bridge'
+                ? 'bg-[#1B263B] text-[#D4C4A8] border border-[#D4C4A8]/50 shadow-md'
+                : 'text-[#8E9AAF] hover:text-[#F4F1DE] hover:bg-[#1B263B]/50'
+            }`}
+          >
+            <RadioIcon className="w-4 h-4" />
+            Discord Bridge Hub
+          </button>
+        </nav>
 
-      {(error || connectionError) && (
-        <div role="alert" className="banner error">
-          <span>{error || connectionError}</span>
-          <button onClick={() => setToken('')}>Reconnect</button>
-        </div>
-      )}
-      {notice && (
-        <div role="status" className="banner">
-          {notice}
-        </div>
-      )}
-
-      {/* VIEW: COCKPIT */}
-      {activeTab === 'cockpit' && (
-        <>
-          <div className="overview-heading">
-            <div>
-              <p className="eyebrow">SESSION OVERVIEW</p>
-              <h2>Capital, with guardrails.</h2>
-            </div>
-            <p className="muted">
-              {status
-                ? status.paper
-                  ? 'Paper environment · simulated execution'
-                  : 'Live environment · real capital'
-                : 'Awaiting verified account status'}
-            </p>
+        {/* NOTIFICATION BANNERS */}
+        {(error || connectionError) && (
+          <div role="alert" className="mb-6 p-4 rounded-xl border border-[#E63946] bg-[#E63946]/15 text-[#FB7185] flex items-center justify-between gap-4 text-xs font-bold">
+            <span>{error || connectionError}</span>
+            <button
+              onClick={() => setToken('')}
+              className="px-3 py-1 rounded bg-[#E63946] text-white hover:bg-[#B91C1C] transition-colors"
+            >
+              Reconnect
+            </button>
           </div>
+        )}
+        {notice && (
+          <div role="status" className="mb-6 p-4 rounded-xl border border-[#778D7A] bg-[#778D7A]/15 text-[#778D7A] text-xs font-bold">
+            {notice}
+          </div>
+        )}
 
-          <MetricCards status={status} />
-
-          <div className="workspace-grid">
-            <div>
-              <PerformanceChart status={status} trades={trades} />
-              <ActivePositionsTable
-                positions={positions}
-                busy={busy || !status}
-                onAction={(p, action) =>
-                  void act(
-                    () => request('positions/action', 'POST', { action, contract: p.contract }),
-                    'Position instruction submitted. Check execution history for fills.'
-                  )
-                }
-              />
-              <TradeHistoryTable trades={trades} />
+        {/* VIEW: COCKPIT */}
+        {activeTab === 'cockpit' && (
+          <>
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+              <div>
+                <p className="text-[11px] font-bold text-[#8E9AAF] tracking-widest uppercase">SESSION OVERVIEW</p>
+                <h2 className="text-2xl font-extrabold text-[#F4F1DE] tracking-tight mt-1">Capital, with guardrails.</h2>
+              </div>
+              <p className="text-xs text-[#8E9AAF]">
+                {status
+                  ? status.paper
+                    ? 'Paper environment · simulated execution'
+                    : 'Live environment · real capital'
+                  : 'Awaiting verified account status'}
+              </p>
             </div>
+
+            <MetricCards status={status} />
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2 space-y-6">
+                <PerformanceChart status={status} trades={trades} />
+                <ActivePositionsTable
+                  positions={positions}
+                  busy={busy || !status}
+                  onAction={(p, action) =>
+                    void act(
+                      () => request('positions/action', 'POST', { action, contract: p.contract }),
+                      'Position instruction submitted. Check execution history for fills.'
+                    )
+                  }
+                />
+                <TradeHistoryTable trades={trades} />
+              </div>
+              <div className="lg:col-span-1">
+                <LiveAlertStream events={events} />
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* VIEW: ALERTS & SIMULATOR */}
+        {activeTab === 'alerts' && (
+          <div className="space-y-6">
+            <AlertSimulator token={token} onSent={() => void refresh()} />
             <LiveAlertStream events={events} />
           </div>
-        </>
-      )}
+        )}
 
-      {/* VIEW: ALERTS & SIMULATOR */}
-      {activeTab === 'alerts' && (
-        <div style={{ marginTop: '20px' }}>
-          <AlertSimulator token={token} onSent={() => void refresh()} />
-          <div style={{ marginTop: '24px' }}>
-            <LiveAlertStream events={events} />
+        {/* VIEW: EXECUTIONS */}
+        {activeTab === 'trades' && (
+          <div>
+            <TradeHistoryTable trades={trades} />
           </div>
-        </div>
-      )}
+        )}
 
-      {/* VIEW: EXECUTIONS & HISTORY */}
-      {activeTab === 'trades' && (
-        <div style={{ marginTop: '20px' }}>
-          <TradeHistoryTable trades={trades} />
-        </div>
-      )}
+        {/* VIEW: RISK & BROKER ENGINE */}
+        {activeTab === 'risk' && (
+          <div>
+            <RiskEngineView
+              status={status}
+              config={config}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          </div>
+        )}
 
-      {/* VIEW: RISK & BROKER ENGINE */}
-      {activeTab === 'risk' && (
-        <div style={{ marginTop: '20px' }}>
-          <RiskEngineView
-            status={status}
-            config={config}
-            onOpenSettings={() => setSettingsOpen(true)}
+        {/* VIEW: DISCORD BRIDGE HUB */}
+        {activeTab === 'bridge' && (
+          <div>
+            <DiscordBridgeGuide token={token} />
+          </div>
+        )}
+
+        <footer className="mt-12 pt-6 border-t border-[#415A77]/30 flex flex-wrap justify-between items-center gap-4 text-xs text-[#8E9AAF]">
+          <span>Risk first. Every order accounted for.</span>
+          <span>15s holdings reconciliation &middot; 2s risk monitor</span>
+        </footer>
+
+        {killOpen && (
+          <EmergencyKillSwitchModal
+            busy={busy}
+            onClose={() => setKillOpen(false)}
+            onConfirm={async () => {
+              await act(async () => {
+                const result = await request('control/kill-switch', 'POST', { confirm: 'LIQUIDATE' });
+                if (!result.complete)
+                  throw new Error(`Emergency stop latched. ${result.errors.join('; ')}`);
+                setKillOpen(false);
+              }, 'Emergency stop latched. Broker confirmed all requested exits.');
+            }}
           />
-        </div>
-      )}
+        )}
 
-      {/* VIEW: DISCORD BRIDGE HUB */}
-      {activeTab === 'bridge' && (
-        <div style={{ marginTop: '20px' }}>
-          <DiscordBridgeGuide token={token} />
-        </div>
-      )}
-
-      <footer>
-        <span>Risk first. Every order accounted for.</span>
-        <span>15s holdings reconciliation · 2s risk monitor</span>
-      </footer>
-
-      {killOpen && (
-        <EmergencyKillSwitchModal
-          busy={busy}
-          onClose={() => setKillOpen(false)}
-          onConfirm={async () => {
-            await act(async () => {
-              const result = await request('control/kill-switch', 'POST', { confirm: 'LIQUIDATE' });
-              if (!result.complete)
-                throw new Error(`Emergency stop latched. ${result.errors.join('; ')}`);
-              setKillOpen(false);
-            }, 'Emergency stop latched. Broker confirmed all requested exits.');
-          }}
-        />
-      )}
-
-      {settingsOpen && config && (
-        <SettingsModal
-          config={config}
-          busy={busy}
-          onClose={() => setSettingsOpen(false)}
-          onSave={async (c) => {
-            await act(async () => {
-              await request('config', 'PUT', c);
-              setSettingsOpen(false);
-            }, 'Risk settings saved.');
-          }}
-        />
-      )}
-    </main>
+        {settingsOpen && config && (
+          <SettingsModal
+            config={config}
+            busy={busy}
+            onClose={() => setSettingsOpen(false)}
+            onSave={async (c) => {
+              await act(async () => {
+                await request('config', 'PUT', c);
+                setSettingsOpen(false);
+              }, 'Risk settings saved.');
+            }}
+          />
+        )}
+      </main>
+    </div>
   );
 }
