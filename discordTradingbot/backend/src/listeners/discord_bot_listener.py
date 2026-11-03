@@ -22,6 +22,7 @@ class DiscordBotListener:
         backoff = 1
         while self._running:
             try:
+                logger.info("Opening WebSocket connection to Discord Gateway v10...")
                 async with websockets.connect(self.gateway_url) as ws:
                     self._ws = ws
                     backoff = 1
@@ -74,12 +75,18 @@ class DiscordBotListener:
         await ws.send(json.dumps(payload))
 
     async def _handle_dispatch(self, event_type: str, data: dict):
+        if event_type == 'READY':
+            bot_user = data.get('user', {}).get('username', 'Bot')
+            guilds = len(data.get('guilds', []))
+            print(f"\n[DISCORD BOT ONLINE] Logged in as: {bot_user} | Connected to {guilds} server(s)\n", flush=True)
+            return
         if event_type != 'MESSAGE_CREATE':
             return
         if data.get('author', {}).get('bot'):
             return
         msg_channel = str(data.get('channel_id', ''))
-        if self.channel_id and msg_channel != self.channel_id:
+        target_ids = [c.strip() for c in self.channel_id.split(',') if c.strip()]
+        if target_ids and '*' not in target_ids and msg_channel not in target_ids:
             return
         content = data.get('content', '').strip()
         if not content:
@@ -90,6 +97,7 @@ class DiscordBotListener:
         except Exception:
             ts = datetime.now(timezone.utc)
         author = data.get('author', {}).get('username', 'Analyst')
+        print(f"\n[DISCORD ALERT RECEIVED] #{msg_channel} | {author}: {content}\n", flush=True)
         try:
             alert = Alert(
                 source='discord',

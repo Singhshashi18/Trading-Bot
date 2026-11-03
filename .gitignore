@@ -94,3 +94,5 @@ Thumbs.db
 !.vscode/extensions.json
 .bridge-venv/
 bridge-client-dist/
+tools/
+*.zip
