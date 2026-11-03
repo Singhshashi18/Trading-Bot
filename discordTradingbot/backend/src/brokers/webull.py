@@ -1,31 +1,16 @@
 """Webull v3 HTTP adapter. HTTP tests do not establish broker certification."""
 import asyncio
 import time
-import base64
-import hashlib
-import hmac
 import json
 from datetime import datetime, timezone
 from decimal import Decimal
-from urllib.parse import quote
 from uuid import uuid4
 import httpx
 from src.brokers.base import BrokerBase
+from src.brokers.webull_signer import sign_request, leg_to_contract, build_place_order_payload
 from src.parsers.chain_validator import validate_contract
 from src.brokers.symbols import occ_symbol, parse_occ
-from src.models.schemas import Contract, OptionQuote, Order, OrderRequest, Position
-
-
-def sign_request(path, params, body, headers, secret):
-    signing = {key: headers[key] for key in ('host', 'x-app-key', 'x-timestamp', 'x-signature-nonce', 'x-signature-algorithm', 'x-signature-version')}
-    merged = dict(params) | signing
-    text = path + '&' + '&'.join(f'{key}={value}' for key, value in sorted(merged.items()))
-    algorithm = headers['x-signature-algorithm']
-    if body is not None:
-        digest = hashlib.sha256(body.encode()) if algorithm == 'HMAC-SHA256' else hashlib.md5(body.encode())
-        text += '&' + digest.hexdigest().upper()
-    function = hashlib.sha256 if algorithm == 'HMAC-SHA256' else hashlib.sha1
-    return base64.b64encode(hmac.new((secret + '&').encode(), quote(text, safe='').encode(), function).digest()).decode()
+from src.models.schemas import OptionQuote, Order, OrderRequest, Position
 
 
 class WebullBroker(BrokerBase):
@@ -84,23 +69,11 @@ class WebullBroker(BrokerBase):
             if row.get('option_strategy', 'SINGLE') != 'SINGLE' or Decimal(row['quantity']) <= 0:
                 raise ValueError('Unsupported multi-leg or short broker holdings')
             leg = row.get('legs', [{}])[0]
-            contract = self._leg_contract(leg, row['symbol'])
+            contract = leg_to_contract(leg, row['symbol'])
             self._watched[occ_symbol(contract)] = contract
             result.append(Position(contract=contract, quantity=int(Decimal(row['quantity'])),
                 average_price=row['cost_price'], mark=row['last_price'], stop_price=Decimal(row['cost_price']) * Decimal('.85')))
         return result
-
-    @staticmethod
-    def _leg_contract(leg, underlying):
-        if Decimal(leg.get('option_contract_multiplier', '100')) != 100:
-            raise ValueError('Nonstandard option multiplier')
-        symbol = leg.get('symbol', underlying)
-        try:
-            return parse_occ(symbol)
-        except ValueError:
-            return Contract(symbol=underlying, expiry=leg['option_expire_date'],
-                strike=leg.get('option_exercise_price', leg.get('strike_price')),
-                contract_type=leg['option_type'])
 
     async def validate_contract(self, contract):
         quote = await self.get_quote(contract)
@@ -124,7 +97,6 @@ class WebullBroker(BrokerBase):
             cached = self._quote_cache.get(symbol)
             if cached and time.monotonic() - self._last_snapshot < 2.1:
                 return cached
-            # Throttle snapshots to the documented sandbox 30/minute ceiling.
             delay = 2.1 - (time.monotonic() - self._last_snapshot)
             if delay > 0:
                 await asyncio.sleep(delay)
@@ -165,7 +137,7 @@ class WebullBroker(BrokerBase):
         req = self._requests.get(order_id)
         if req is None:
             leg = row.get('legs', [{}])[0]
-            contract = self._leg_contract(leg, row['symbol'])
+            contract = leg_to_contract(leg, row['symbol'])
             self._watched[occ_symbol(contract)] = contract
             price = row.get('limit_price') or row.get('filled_price')
             req = OrderRequest(contract=contract, side=row['side'], quantity=int(Decimal(row['total_quantity'])),
@@ -176,20 +148,12 @@ class WebullBroker(BrokerBase):
 
     async def place_limit_order(self, request):
         if len(request.client_order_id) > 32:
-            # Domain IDs are UUIDs; compact representation is stable across retries.
             request = request.model_copy(update={'client_order_id': request.client_order_id.replace('-', '')})
         if request.side == 'BUY' and request.limit_price > request.reference_price * Decimal('1.10'):
             raise ValueError('Slippage allowance exceeded')
-        c = request.contract
         self._requests[request.client_order_id] = request
-        order = {'client_order_id': request.client_order_id, 'combo_type': 'NORMAL', 'option_strategy': 'SINGLE',
-            'instrument_type': 'OPTION', 'symbol': c.symbol, 'market': 'US', 'order_type': 'LIMIT',
-            'limit_price': str(request.limit_price), 'quantity': str(request.quantity), 'side': request.side,
-            'time_in_force': 'DAY', 'support_trading_session': 'CORE', 'entrust_type': 'QTY',
-            'position_intent': 'BUY_TO_OPEN' if request.side == 'BUY' else 'SELL_TO_CLOSE',
-            'legs': [{'symbol': c.symbol, 'strike_price': str(c.strike), 'option_expire_date': str(c.expiry),
-                'option_type': c.contract_type, 'side': request.side, 'quantity': str(request.quantity), 'market': 'US', 'instrument_type': 'OPTION'}]}
-        await self._request('POST', '/trading/orders/place', payload={'account_id': self.settings.webull_account_id, 'new_orders': [order]})
+        payload = build_place_order_payload(self.settings.webull_account_id, request)
+        await self._request('POST', '/trading/orders/place', payload=payload)
         return await self.get_order(request.client_order_id)
 
     async def get_order(self, order_id):

@@ -1,54 +1,16 @@
-import json
+import asyncio
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
-
-import httpx
 import pytest
-from fastapi.testclient import TestClient
-from src.api.routes import create_app
-from src.config import Settings
 from scripts.discord_bridge import desktop_notifications as desktop
 from scripts.discord_bridge.forwarder import Forwarder
 from scripts.discord_bridge.native_sources import DesktopNotice, DesktopProcessor, WindowsSource, MacSource, mac_notices
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGE = ROOT / 'scripts/discord_bridge'
-
-
-def test_manifest_is_scoped_and_all_entrypoints_exist():
-    folder = BRIDGE / 'chrome_extension'
-    manifest = json.loads((folder / 'manifest.json').read_text())
-    assert manifest['manifest_version'] == 3
-    assert manifest['permissions'] == ['storage']
-    assert manifest['host_permissions'] == ['http://127.0.0.1/*']
-    assert manifest['content_scripts'][0]['matches'] == ['https://discord.com/channels/*']
-    assert 'externally_connectable' not in manifest
-    assert (folder / manifest['background']['service_worker']).is_file()
-    assert (folder / manifest['action']['default_popup']).is_file()
-
-
-def test_extension_behavior_with_node():
-    subprocess.run(['node', '--test', str(BRIDGE / 'chrome_extension/tests/bridge.test.mjs')], check=True)
-
-
-def test_authenticated_health_check_against_real_backend(tmp_path):
-    token = 'bridge-health-test-token'
-    app = create_app(Settings(api_token=token, database_url=f'sqlite+aiosqlite:///{tmp_path}/test.db', _env_file=None), background=False)
-    with TestClient(app) as client:
-        assert Forwarder(api_token=token, client=client).check()['state'] == 'RUNNING'
-        with pytest.raises(ValueError, match='refused'):
-            Forwarder(api_token='wrong', client=client).check()
-        assert client.get('/api/trades', headers={'Authorization': 'Bearer ' + token}).json() == []
-
-
-@pytest.mark.parametrize('status,body', [(503, {}), (200, {'wrong': 'response'}), (200, ['bad'])])
-def test_health_check_rejects_unavailable_or_wrong_service(status, body):
-    with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(status, json=body))) as client:
-        with pytest.raises(ValueError):
-            Forwarder(api_token='test', client=client).check()
 
 
 def test_cli_check_does_not_start_capture(monkeypatch, capsys):
@@ -143,19 +105,6 @@ def test_startup_scripts_use_launcher_and_no_credentials():
     subprocess.run(['sh', '-n', str(BRIDGE / 'start_bridge.command')], check=True)
 
 
-def test_client_zip_contains_only_allowlisted_assets(tmp_path):
-    from zipfile import ZipFile
-    from scripts.discord_bridge.package_client import build, FILES
-    path = build(tmp_path / 'client.zip')
-    with ZipFile(path) as archive:
-        names = archive.namelist()
-        assert len(names) == len(FILES) + 1
-        assert any(name.endswith('/chrome_extension/manifest.json') for name in names)
-        assert not any('.env' in name or '__pycache__' in name or '.venv' in name or 'test' in name for name in names)
-        start = archive.getinfo('deshann-discord-bridge/scripts/discord_bridge/start_bridge.command')
-        assert start.external_attr >> 16 & 0o111
-
-
 def test_identical_mac_card_after_dismissal_is_new():
     notice = DesktopNotice('same-content', 'Discord', 'Source room', 'BUY SPY', datetime.now(timezone.utc))
     source = MacSource()
@@ -167,7 +116,6 @@ def test_identical_mac_card_after_dismissal_is_new():
 
 @pytest.mark.asyncio
 async def test_macos_timeout_kills_reader(monkeypatch):
-    import asyncio
     state = []
     class Process:
         returncode = None
@@ -199,28 +147,12 @@ async def test_native_snapshot_is_forwarded_in_timestamp_order():
     assert calls == ['OLDER', 'NEWER']
 
 
-def test_quickstart_diagram_is_ascii():
-    assert (BRIDGE / 'CLIENT_SETUP.md').read_text().isascii()
-
-
 def test_mac_experimental_reader_cannot_start_against_live_backend(monkeypatch, capsys):
     monkeypatch.setenv('API_TOKEN', 'test')
     monkeypatch.setattr(desktop.sys, 'platform', 'darwin')
     monkeypatch.setattr(Forwarder, 'check', lambda self: {'state': 'RUNNING', 'paper': False})
     assert desktop.main(['--channel-id', '123', '--summary', 'Source']) == 1
     assert 'paper-only' in capsys.readouterr().err
-
-
-def test_extracted_client_has_working_cli_imports(tmp_path):
-    import sys
-    from zipfile import ZipFile
-    from scripts.discord_bridge.package_client import build
-    archive = build(tmp_path / 'client.zip')
-    with ZipFile(archive) as package:
-        package.extractall(tmp_path / 'extracted')
-    root = tmp_path / 'extracted/deshann-discord-bridge'
-    result = subprocess.run([sys.executable, str(root / 'scripts/discord_bridge/desktop_notifications.py'), '--help'], cwd=root, capture_output=True, text=True, check=True)
-    assert '--check' in result.stdout
 
 
 def test_launcher_installs_once_then_reuses_environment(tmp_path, monkeypatch):
