@@ -1,0 +1,90 @@
+# ==============================================================================
+# SECRETS & ENVIRONMENT VARIABLES (CRITICAL SECURITY)
+# ==============================================================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+*.crt
+id_rsa*
+id_ed25519*
+
+# ==============================================================================
+# DATABASES & LOCAL STORAGE
+# ==============================================================================
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+data/
+backend/data/
+tradingbot.db
+
+# ==============================================================================
+# PYTHON ARTIFACTS
+# ==============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+venv/
+.venv/
+env/
+ENV/
+
+# ==============================================================================
+# NODE / JAVASCRIPT / TYPESCRIPT
+# ==============================================================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.next/
+out/
+.turbo/
+.vercel/
+
+# ==============================================================================
+# OS & EDITOR METADATA
+# ==============================================================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
