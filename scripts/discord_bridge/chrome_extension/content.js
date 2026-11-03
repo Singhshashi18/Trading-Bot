@@ -27,8 +27,8 @@
         const timestamp = node.querySelector('time')?.dateTime;
         if (!text || !author || !timestamp) continue;
         seen.add(node.id);
-        if (!baseline || !Number.isFinite(Date.parse(timestamp)) || Date.now() - Date.parse(timestamp) > 30000 || Date.parse(timestamp) < generation) continue;
-        const delivered = await chrome.runtime.sendMessage({type: 'ALERT', payload: {source: 'discord', channel_id: channel, author, raw_text: text, timestamp}});
+        if (!baseline || !Number.isFinite(Date.parse(timestamp)) || Date.now() - Date.parse(timestamp) > 30000 || Date.parse(timestamp) < config.startedAt) continue;
+        const delivered = await chrome.runtime.sendMessage({type: 'ALERT', generation, payload: {source: 'discord', channel_id: channel, author, raw_text: text, timestamp}});
         if (!delivered?.ok) console.error('Discord bridge:', delivered?.error || 'delivery failed');
       }
       baseline = true;

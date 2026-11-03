@@ -80,7 +80,8 @@ could also identify a different channel or DM. Check raw/parsed alerts against
 the original messages in paper mode. Browser embeds, attachments, edits and
 messages without author metadata are not captured. Linux notification capture
 requires a graphical session and may receive truncated or no notifications.
-Windows/macOS notification adapters are not included.
+Windows/macOS adapters and their OS permission limits are described in
+`../scripts/discord_bridge/CLIENT_SETUP.md`; the browser extension is recommended.
 
 The original ingestion FIFO is in memory; accepted alerts can be lost on restart.
 Durable trade, position, dedup and audit records are separate. There is no reliable

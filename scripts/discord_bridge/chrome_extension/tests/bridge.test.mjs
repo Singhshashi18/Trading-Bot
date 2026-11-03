@@ -36,15 +36,31 @@ test('worker keeps token private, checks health, routes only selected-channel al
   assert.equal(session.values.token, token);
   const config = await send({type: 'CONFIG'}, content);
   assert.equal(JSON.stringify(config).includes(token), false);
-  assert.equal((await send({type: 'ALERT', payload: alert}, content)).ok, true);
+  assert.equal((await send({type: 'ALERT', generation: local.values.generation, payload: alert}, content)).ok, true);
   assert.equal(calls.at(-1).options.headers.Authorization, 'Bearer ' + token);
   const before = calls.length;
-  assert.equal((await send({type: 'ALERT', payload: alert}, {...content, url: URL.replace(CHANNEL, '333333333333333333')})).ok, false);
+  assert.equal((await send({type: 'ALERT', generation: local.values.generation, payload: alert}, {...content, url: URL.replace(CHANNEL, '333333333333333333')})).ok, false);
   assert.equal((await send({type: 'START', channel: CHANNEL, token}, content)).ok, false);
   assert.equal(calls.length, before);
+  const previousGeneration = local.values.generation;
   await send({type: 'STOP'}, popup);
   assert.equal(session.values.token, undefined);
-  assert.equal((await send({type: 'ALERT', payload: alert}, content)).ok, false);
+  assert.equal((await send({type: 'ALERT', generation: local.values.generation, payload: alert}, content)).ok, false);
+  await send({type: 'START', channel: CHANNEL, token}, popup);
+  const callsBeforeOld = calls.length;
+  assert.equal((await send({type: 'ALERT', generation: previousGeneration, payload: alert}, content)).ok, false);
+  assert.equal(calls.length, callsBeforeOld);
+  let finishHealth;
+  let beganHealth;
+  const began = new Promise(resolve => {beganHealth = resolve;});
+  globalThis.fetch = () => new Promise(resolve => {finishHealth = () => resolve({ok: true, status: 200, json: async () => ({state: 'RUNNING'})}); beganHealth();});
+  const starting = send({type: 'START', channel: CHANNEL, token}, popup);
+  await began;
+  await send({type: 'STOP'}, popup);
+  finishHealth();
+  assert.equal((await starting).ok, false);
+  assert.equal(local.values.enabled, false);
+  assert.equal(session.values.token, undefined);
 });
 
 test('DOM observer skips history, missing authors and edits; captures new text once', async () => {
@@ -57,7 +73,7 @@ test('DOM observer skips history, missing authors and edits; captures new text o
   }});
   nodes = [make('old', 'OLD ALERT')];
   const context = {chrome: {runtime: {id: 'test', async sendMessage(message) {
-    if (message.type === 'CONFIG') return {ok: true, result: {enabled: true, channel: CHANNEL, generation}};
+    if (message.type === 'CONFIG') return {ok: true, result: {enabled: true, channel: CHANNEL, generation, startedAt: generation}};
     sent.push(message); return {ok: true};
   }}}, location: {pathname: `/channels/1/${CHANNEL}`}, document: {body: {}, querySelectorAll() {return nodes;}},
   MutationObserver: class {observe() {}}, setInterval(callback) {interval = callback;}, setTimeout, clearTimeout, console, Date, Set};

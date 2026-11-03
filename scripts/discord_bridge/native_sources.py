@@ -2,7 +2,7 @@
 import asyncio
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -90,7 +90,7 @@ def mac_notices(tree, observed_at=None):
             if not app and texts and texts[0].casefold() in ('discord', 'discord canary', 'discord ptb'):
                 app = texts.pop(0)
             if app.casefold() in ('discord', 'discord canary', 'discord ptb') and len(texts) >= 2:
-                key = hashlib.sha256(json.dumps([app, texts], ensure_ascii=False).encode()).hexdigest()
+                key = hashlib.sha256(json.dumps([identifier, app, texts], ensure_ascii=False).encode()).hexdigest()
                 result.append(DesktopNotice(key, app, texts[0], '\n'.join(texts[1:]), observed_at))
             return
         for child in node.get('children', []):
@@ -101,16 +101,39 @@ def mac_notices(tree, observed_at=None):
 
 class MacSource:
     """Reads visible Notification Center UI with user-granted Accessibility."""
+    def __init__(self):
+        self._instances = {}
+        self._sequence = 0
+
+    def identify_cards(self, notices):
+        active = {}
+        result = []
+        for item in notices:
+            if item.id in self._instances:
+                identity = self._instances[item.id]
+            else:
+                self._sequence += 1
+                identity = f'{item.id}:{self._sequence}'
+            active[item.id] = identity
+            result.append(replace(item, id=identity))
+        self._instances = active
+        return result
+
     async def read(self):
         process = await asyncio.create_subprocess_exec('/usr/bin/osascript', '-l', 'JavaScript',
             str(Path(__file__).with_name('mac_notification_snapshot.js')),
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         try:
             stdout, _ = await asyncio.wait_for(process.communicate(), timeout=10)
-        except TimeoutError:
+        except asyncio.TimeoutError:
             process.kill()
             await process.wait()
             raise RuntimeError('Notification Center read timed out. Check Accessibility permission.') from None
+        except asyncio.CancelledError:
+            if process.returncode is None:
+                process.kill()
+            await process.wait()
+            raise
         if process.returncode:
             raise RuntimeError('Allow Terminal Accessibility and System Events Automation in macOS Privacy & Security, and open Notification Center. Browser extension is recommended.')
         try:
@@ -118,8 +141,9 @@ class MacSource:
         except (ValueError, UnicodeDecodeError):
             raise RuntimeError('Notification Center returned an unsupported accessibility layout; use the browser extension.') from None
         if not tree.get('visible'):
+            self._instances.clear()
             return None  # Clear capture baseline when Notification Center closes.
-        return mac_notices(tree)
+        return self.identify_cards(mac_notices(tree))
 
 
 class DesktopProcessor:
@@ -139,7 +163,7 @@ class DesktopProcessor:
             self.baseline = True
             return 0
         delivered = 0
-        for item in notices:
+        for item in sorted(notices, key=lambda notice: notice.timestamp):
             if item.id in self.seen:
                 continue
             self.seen.add(item.id)

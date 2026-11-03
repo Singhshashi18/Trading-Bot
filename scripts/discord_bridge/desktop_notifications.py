@@ -103,6 +103,8 @@ def main(argv=None):
         print(f"Backend connected: {status['state']}")
         if args.check:
             return 0
+        if sys.platform == 'darwin' and status.get('paper') is not True:
+            raise ValueError('Experimental macOS notification capture is paper-only because card arrival times cannot be verified. Use the browser extension for live capture.')
         if not args.channel_id or not args.summary:
             parser.error('Listening requires --channel-id and --summary (or --interactive)')
         if not args.channel_id.isdigit():

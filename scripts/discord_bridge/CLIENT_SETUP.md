@@ -1,4 +1,4 @@
-# Deshann's Discord bridge — quick start
+# Deshann's Discord bridge - quick start
 
 **Use the Chrome/Edge extension on Windows or Mac.** No Python, Tampermonkey,
 Discord bot invitation or Discord password is needed. The trading backend must
@@ -10,12 +10,12 @@ under a minute. Run in paper mode until capture is checked against the room.
 
 1. Extract the client ZIP. Open `chrome://extensions` (Chrome) or
    `edge://extensions` (Edge).
-2. Turn **Developer mode ON** → **Load unpacked** → select
+2. Turn **Developer mode ON** -> **Load unpacked** -> select
    `scripts/discord_bridge/chrome_extension` inside the extracted folder.
 3. Open Discord in the browser and copy the alert channel's link. Use the
    browser's Extensions menu to open **Deshann Discord Alert Bridge**.
 4. Paste that link and your **trading API token**, then click
-   **Check backend & start**. Look for **ON · Backend connected**.
+   **Check backend & start**. Look for **ON / Backend connected**.
 5. Refresh the selected Discord tab and leave it open. New text messages with
    author metadata are forwarded. Check **Alert delivered** in the extension
    and the dashboard's alert stream. Loaded history is skipped.
@@ -25,7 +25,7 @@ under a minute. Run in paper mode until capture is checked against the room.
                  |
        [Extension: ON / delivered]
                  |
- [127.0.0.1:8000 → trading dashboard]
+ [127.0.0.1:8000 -> trading dashboard]
 ```
 
 **Stop:** click **Stop capture & clear token**. Reconnect after restarting the
@@ -47,12 +47,12 @@ required; allow extra time). Enter the hidden API token, numeric channel ID and
   consent and a host with `userNotificationListener` capability. Plain Python
   may be refused because it lacks packaged app identity. In that case use the
   extension; this launcher does not install a signed MSIX application.
-- **Mac:** experimental Accessibility capture reads only **visible** Notification
-  Center cards. Allow Terminal under Privacy & Security → Accessibility and
-  Automation → System Events when prompted. Clear old Discord notifications
+- **Mac:** experimental, **paper-only** Accessibility capture reads only **visible** Notification
+  Center cards. Allow Terminal under Privacy & Security -> Accessibility and
+  Automation -> System Events when prompted. Clear old Discord notifications
   before starting and keep Notification Center visible. Apple exposes no public
   cross-app notification feed; UI layouts can change. Use the extension for
-  trading instead of relying on this experimental reader.
+  live trading instead of relying on this experimental reader.
 - **Linux:** requires a graphical session and permission to monitor D-Bus.
   Notifications can be muted/truncated. On every OS, the title must uniquely
   identify the intended channel; its configured channel ID is a label, not OS proof.

@@ -154,3 +154,99 @@ def test_client_zip_contains_only_allowlisted_assets(tmp_path):
         assert not any('.env' in name or '__pycache__' in name or '.venv' in name or 'test' in name for name in names)
         start = archive.getinfo('deshann-discord-bridge/scripts/discord_bridge/start_bridge.command')
         assert start.external_attr >> 16 & 0o111
+
+
+def test_identical_mac_card_after_dismissal_is_new():
+    notice = DesktopNotice('same-content', 'Discord', 'Source room', 'BUY SPY', datetime.now(timezone.utc))
+    source = MacSource()
+    first = source.identify_cards([notice])[0]
+    assert source.identify_cards([notice])[0].id == first.id
+    source.identify_cards([])
+    assert source.identify_cards([notice])[0].id != first.id
+
+
+@pytest.mark.asyncio
+async def test_macos_timeout_kills_reader(monkeypatch):
+    import asyncio
+    state = []
+    class Process:
+        returncode = None
+        def communicate(self):
+            return object()
+        def kill(self):
+            state.append('killed')
+        async def wait(self):
+            state.append('waited')
+    async def create(*args, **kwargs):
+        return Process()
+    async def timeout(*args, **kwargs):
+        raise asyncio.TimeoutError
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', create)
+    monkeypatch.setattr(asyncio, 'wait_for', timeout)
+    with pytest.raises(RuntimeError, match='timed out'):
+        await MacSource().read()
+    assert state == ['killed', 'waited']
+
+
+@pytest.mark.asyncio
+async def test_native_snapshot_is_forwarded_in_timestamp_order():
+    now = datetime.now(timezone.utc)
+    calls = []
+    processor = DesktopProcessor('123', 'Source', SimpleNamespace(send=lambda *args: calls.append(args[2]) or True), clock=lambda: now)
+    await processor.process([])
+    notices = [DesktopNotice('newer', 'Discord', 'Source', 'NEWER', now), DesktopNotice('older', 'Discord', 'Source', 'OLDER', now - timedelta(seconds=2))]
+    await processor.process(notices)
+    assert calls == ['OLDER', 'NEWER']
+
+
+def test_quickstart_diagram_is_ascii():
+    assert (BRIDGE / 'CLIENT_SETUP.md').read_text().isascii()
+
+
+def test_mac_experimental_reader_cannot_start_against_live_backend(monkeypatch, capsys):
+    monkeypatch.setenv('API_TOKEN', 'test')
+    monkeypatch.setattr(desktop.sys, 'platform', 'darwin')
+    monkeypatch.setattr(Forwarder, 'check', lambda self: {'state': 'RUNNING', 'paper': False})
+    assert desktop.main(['--channel-id', '123', '--summary', 'Source']) == 1
+    assert 'paper-only' in capsys.readouterr().err
+
+
+def test_extracted_client_has_working_cli_imports(tmp_path):
+    import sys
+    from zipfile import ZipFile
+    from scripts.discord_bridge.package_client import build
+    archive = build(tmp_path / 'client.zip')
+    with ZipFile(archive) as package:
+        package.extractall(tmp_path / 'extracted')
+    root = tmp_path / 'extracted/deshann-discord-bridge'
+    result = subprocess.run([sys.executable, str(root / 'scripts/discord_bridge/desktop_notifications.py'), '--help'], cwd=root, capture_output=True, text=True, check=True)
+    assert '--check' in result.stdout
+
+
+def test_launcher_installs_once_then_reuses_environment(tmp_path, monkeypatch):
+    from scripts.discord_bridge import launcher
+    folder = tmp_path / 'client/scripts/discord_bridge'
+    folder.mkdir(parents=True)
+    requirements = folder / 'requirements-desktop.txt'
+    requirements.write_text('httpx>=0.27,<1\n')
+    monkeypatch.setattr(launcher, '__file__', str(folder / 'launcher.py'))
+    installs, starts = [], []
+    class Environment:
+        def __init__(self, **kwargs):
+            assert kwargs['with_pip']
+        def create(self, path):
+            executable = path / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+            executable.parent.mkdir(parents=True)
+            executable.touch()
+    monkeypatch.setattr(launcher.venv, 'EnvBuilder', Environment)
+    monkeypatch.setattr(launcher.subprocess, 'run', lambda args, **kwargs: installs.append(args))
+    monkeypatch.setattr(launcher.subprocess, 'call', lambda args, **kwargs: starts.append((args, kwargs['cwd'])) or 0)
+    assert launcher.main(['--check']) == 0
+    assert launcher.main(['--check']) == 0
+    assert len(installs) == 1
+    assert len(starts) == 2
+    assert starts[0][0][-2:] == ['--interactive', '--check']
+    assert starts[0][1] == tmp_path / 'client'
+    requirements.write_text('httpx>=0.28,<1\n')
+    assert launcher.main(['--check']) == 0
+    assert len(installs) == 2

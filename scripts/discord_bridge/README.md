@@ -65,7 +65,7 @@ permission with the room operator before enabling it.
 
 Requires a Linux graphical session with D-Bus notifications and permission to
 monitor notification calls. Run on the client's desktop, not this headless server.
-Windows and macOS listeners are not implemented. This method sees Discord OS
+For conditional Windows/macOS support and client launchers, see CLIENT_SETUP.md. This method sees Discord OS
 notifications only: active/muted channels may not notify, text may be truncated,
 and notifications have no authoritative source channel ID. The CLI channel ID is
 a configured label. Export `API_TOKEN` to authenticate delivery. The required exact `--summary` filter rejects other titles.
@@ -110,8 +110,8 @@ The desktop CLI now selects Linux D-Bus, Windows WinRT or macOS visible
 Notification Center Accessibility capture. Native adapters are conditional on OS
 consent/capabilities; they have not been validated on Windows/macOS hardware here.
 macOS cannot access another app's notification feed through UNUserNotificationCenter.
-Its Accessibility reader is experimental, visible-UI-only, and not recommended
-for unattended trading. Windows can require packaged app identity; the Python
+Its Accessibility reader is experimental, visible-UI-only and paper-only, because
+visible cards do not provide verifiable arrival timestamps. Windows can require packaged app identity; the Python
 launcher is not an MSIX installer. Use the extension when native permissions or
 notification formats prevent capture. Neither reader accesses private notification
 databases or Discord account internals.
