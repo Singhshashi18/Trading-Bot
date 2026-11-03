@@ -10,6 +10,7 @@ import SettingsModal from '../components/SettingsModal';
 import AlertSimulator from '../components/AlertSimulator';
 import DiscordBridgeGuide from '../components/DiscordBridgeGuide';
 import RiskEngineView from '../components/RiskEngineView';
+import PerformanceChart from '../components/PerformanceChart';
 import {
   ActivityIcon,
   TerminalIcon,
@@ -303,6 +304,7 @@ export default function Home() {
 
           <div className="workspace-grid">
             <div>
+              <PerformanceChart status={status} trades={trades} />
               <ActivePositionsTable
                 positions={positions}
                 busy={busy || !status}
