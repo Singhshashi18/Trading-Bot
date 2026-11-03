@@ -5,7 +5,7 @@ import AlertSimulator from '../components/AlertSimulator';
 import LiveAlertStream from '../components/LiveAlertStream';
 import TradeHistoryTable from '../components/TradeHistoryTable';
 import RiskEngineView from '../components/RiskEngineView';
-import DiscordBridgeGuide from '../components/DiscordBridgeGuide';
+import IntegrationsHub from '../components/IntegrationsHub';
 import EmergencyKillSwitchModal from '../components/EmergencyKillSwitchModal';
 import SettingsModal from '../components/SettingsModal';
 import LoginView from '../components/LoginView';
@@ -98,7 +98,7 @@ export default function Home() {
           />
         )}
 
-        {activeTab === 'bridge' && <DiscordBridgeGuide token={desk.token} />}
+        {activeTab === 'bridge' && <IntegrationsHub token={desk.token} />}
 
         <footer className="mt-12 pt-6 border-t border-[#415A77]/30 flex flex-wrap justify-between items-center gap-4 text-xs text-[#8E9AAF]">
           <span>Risk first. Every order accounted for.</span>

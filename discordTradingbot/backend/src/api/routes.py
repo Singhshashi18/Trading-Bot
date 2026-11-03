@@ -169,4 +169,6 @@ def create_app(settings=None, broker=None, database=None, background=True):
             return
         finally:
             bus.unsubscribe(queue)
+    from src.api.integrations_route import register_integrations_routes
+    register_integrations_routes(app, settings, parser, manager)
     return app
