@@ -1,0 +1,68 @@
+import hashlib
+import time
+from decimal import Decimal, ROUND_FLOOR
+from enum import StrEnum
+from src.config import Settings
+from src.models.schemas import TradeSignal, Position
+
+
+class BotState(StrEnum):
+    RUNNING = 'RUNNING'
+    PAUSED = 'PAUSED'
+    PAUSED_CIRCUIT_BREAKER = 'PAUSED_CIRCUIT_BREAKER'
+    EMERGENCY_STOP = 'EMERGENCY_STOP'
+    RECONCILIATION_REQUIRED = 'RECONCILIATION_REQUIRED'
+
+
+class RiskManager:
+    def __init__(self, settings=None, clock=time.monotonic):
+        self.settings = settings or Settings()
+        self.state = BotState.RUNNING
+        self._clock = clock
+        self._seen = {}
+
+    def update_pnl(self, realized, unrealized):
+        if Decimal(realized) + Decimal(unrealized) <= -self.settings.daily_loss_limit:
+            self.state = BotState.PAUSED_CIRCUIT_BREAKER
+        return self.state
+
+    def set_paused(self, paused):
+        if not paused and self.state != BotState.PAUSED:
+            raise ValueError('Only a manual pause may be resumed; investigate latched stops')
+        if self.state in (BotState.RUNNING, BotState.PAUSED):
+            self.state = BotState.PAUSED if paused else BotState.RUNNING
+
+    @staticmethod
+    def levels(fill, stop_loss=Decimal('.15')):
+        fill = Decimal(fill)
+        return {'stop': fill * (1 - stop_loss), 'target1': fill * Decimal('1.10'), 'target2': fill * Decimal('1.20')}
+
+    @staticmethod
+    def fingerprint(signal: TradeSignal):
+        content = '|'.join([signal.action, signal.contract.key if signal.contract else '', str(signal.limit_price.normalize()) if signal.limit_price else '', signal.raw_text.strip()])
+        return hashlib.sha256(content.encode()).hexdigest()
+
+    def remember(self, signal):
+        self._seen[self.fingerprint(signal)] = self._clock()
+
+    def size_entry(self, signal: TradeSignal, ask: Decimal, cash: Decimal, positions: list[Position], realized=Decimal(0), pending_exposure=Decimal(0), pending_count=0):
+        self.update_pnl(realized, sum((p.unrealized_pnl for p in positions), Decimal(0)))
+        if self.state != BotState.RUNNING:
+            raise ValueError(f'Entries blocked: {self.state}')
+        now = self._clock()
+        self._seen = {key: stamp for key, stamp in self._seen.items() if stamp > now - 300}
+        if self.fingerprint(signal) in self._seen:
+            raise ValueError('Duplicate signal within 300 seconds')
+        if len(positions) + pending_count >= self.settings.max_positions:
+            raise ValueError('Maximum concurrent positions reached')
+        if signal.contract is None or signal.limit_price is None or ask <= 0:
+            raise ValueError('Entry lacks executable contract or price')
+        # Existing exposure and pending buys count toward the same contract cap.
+        exposure = sum((max(p.average_price, p.mark) * p.quantity * 100 for p in positions if p.contract.key == signal.contract.key), Decimal(0))
+        remaining = self.settings.max_position - exposure - pending_exposure
+        price = max(Decimal(ask), signal.limit_price)
+        budget = min(remaining, cash)
+        quantity = int((budget / (price * 100)).to_integral_value(rounding=ROUND_FLOOR))
+        if quantity < 1:
+            raise ValueError('Insufficient position budget or cash')
+        return quantity
