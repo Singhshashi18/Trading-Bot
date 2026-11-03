@@ -58,3 +58,8 @@ async def test_ai_fallback_uses_structured_output():
 @pytest.mark.parametrize('text', ['ALL OUT QQQ 500C', 'TRIM SPY', 'TRIM ALL OUT', 'ALL OUT QQQ 500C 11/99'])
 def test_incomplete_or_conflicting_followup_never_targets_unrelated_position(text):
     assert parse_regex(text, NOW) is None
+
+
+@pytest.mark.parametrize('text', ['all out qqq', 'trim spy', 'All out QqQ'])
+def test_case_does_not_bypass_followup_identity_checks(text):
+    assert parse_regex(text, NOW) is None

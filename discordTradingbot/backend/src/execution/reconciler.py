@@ -12,7 +12,16 @@ class Reconciler:
     async def once(self):
         manager = self.manager
         async with manager._lock:
+            await manager.sync_pending()
             actual = {p.contract.key: p for p in await manager.broker.get_positions()}
+            # A broker can fill between the status query and holdings snapshot.
+            # Never adopt quantities for contracts with unresolved orders.
+            waiting = {o.request.contract.key for o in manager.pending.values()}
+            for key in waiting:
+                if key in manager.positions:
+                    actual[key] = manager.positions[key].model_copy(deep=True)
+                else:
+                    actual.pop(key, None)
             drift = set(actual) != set(manager.positions) or any(
                 actual[key].quantity != manager.positions[key].quantity or actual[key].average_price != manager.positions[key].average_price
                 for key in set(actual) & set(manager.positions))

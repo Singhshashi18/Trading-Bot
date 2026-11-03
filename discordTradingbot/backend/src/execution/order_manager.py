@@ -165,7 +165,7 @@ class OrderManager:
         async with self._lock:
             await self.refresh_realized()
             if signal.action in (SignalAction.ENTRY, SignalAction.RELOAD):
-                quote = validate_contract(signal.contract, [await self.broker.get_quote(signal.contract)], max_spread=self.risk.settings.max_spread, max_age=self.risk.settings.max_quote_age)
+                quote = validate_contract(signal.contract, [await self.broker.validate_contract(signal.contract)], max_spread=self.risk.settings.max_spread, max_age=self.risk.settings.max_quote_age)
                 # Pending orders reserve the whole slot and are not layered into.
                 if any(o.request.side == 'BUY' for o in self.pending.values()):
                     raise ValueError('Entry pending; await broker reconciliation')
@@ -227,11 +227,14 @@ class OrderManager:
                 await self.notify('circuit_breaker', 'Daily loss threshold reached; entries locked')
             for order in await self.broker.get_orders():
                 if order.status in ('PENDING', 'PARTIAL') and order.request.side == 'BUY':
-                    result = await self.broker.cancel_order(order.id)
-                    await self._record_fill(result)
-                    if result.status in ('FILLED', 'CANCELLED', 'REJECTED'):
-                        self.pending.pop(order.id, None)
-                        await self.audit('ORDER_ACK', json.dumps({'id': result.id, 'client_order_id': result.request.client_order_id, 'status': result.status}))
+                    try:
+                        result = await self.broker.cancel_order(order.id)
+                        await self._record_fill(result)
+                        if result.status in ('FILLED', 'CANCELLED', 'REJECTED'):
+                            self.pending.pop(order.id, None)
+                            await self.audit('ORDER_ACK', json.dumps({'id': result.id, 'client_order_id': result.request.client_order_id, 'status': result.status}))
+                    except Exception:
+                        await self.audit('EXIT_FAILED', f'Circuit breaker cancellation failed: {order.id}')
 
     async def notify(self, kind, text):
         if self.notifier:
@@ -240,14 +243,22 @@ class OrderManager:
             except RuntimeError:
                 await self.audit('NOTIFICATION_FAILED', kind)
 
-    async def monitor(self):
-        async with self._lock:
-            for order_id in list(self.pending):
+    async def sync_pending(self):
+        for order_id in list(self.pending):
+            try:
                 order = await self.broker.get_order(order_id)
                 await self._record_fill(order)
                 if order.status in ('FILLED', 'CANCELLED', 'REJECTED'):
                     del self.pending[order_id]
                     await self.audit('ORDER_ACK', json.dumps({'id': order.id, 'client_order_id': order.request.client_order_id, 'status': order.status}))
+            except Exception:
+                if self.risk.state in (BotState.RUNNING, BotState.PAUSED):
+                    self.risk.state = BotState.RECONCILIATION_REQUIRED
+                await self.audit('MONITOR_FAILED', f'Order status unavailable: {order_id}')
+
+    async def monitor(self):
+        async with self._lock:
+            await self.sync_pending()
             quoted = set()
             for key, position in list(self.positions.items()):
                 try:
@@ -262,8 +273,24 @@ class OrderManager:
             await self.refresh_realized()
             await self.update_risk()
             for key, position in list(self.positions.items()):
-                if key not in quoted or any(o.request.contract.key == key for o in self.pending.values()):
+                if key not in quoted:
                     continue
+                resting = [o for o in self.pending.values() if o.request.contract.key == key]
+                if resting:
+                    if position.mark > position.stop_price:
+                        continue
+                    for pending in resting:
+                        try:
+                            result = await self.broker.cancel_order(pending.id)
+                            await self._record_fill(result)
+                            if result.status in ('CANCELLED', 'FILLED', 'REJECTED'):
+                                self.pending.pop(pending.id, None)
+                                await self.audit('ORDER_ACK', json.dumps({'id': result.id, 'client_order_id': result.request.client_order_id, 'status': result.status}))
+                        except Exception:
+                            await self.audit('EXIT_FAILED', f'Cannot resolve residual order: {pending.id}')
+                    if any(o.request.contract.key == key for o in self.pending.values()) or key not in self.positions:
+                        continue
+                    position = self.positions[key]
                 levels = self.risk.levels(position.average_price, self.risk.settings.stop_loss)
                 try:
                     if position.mark <= position.stop_price:

@@ -38,3 +38,28 @@ def test_authenticated_websocket(tmp_path):
             import asyncio
             client.portal.call(client.app.state.events.publish, 'ALERT_RECEIVED', {'raw_text': 'test'})
             assert ws.receive_json()['event'] == 'ALERT_RECEIVED'
+
+
+def test_http_alert_to_fill_and_emergency_exit(tmp_path):
+    import time
+    c = contract()
+    with TestClient(app(tmp_path, background=True)) as client:
+        client.headers['Authorization'] = 'Bearer ' + TOKEN
+        assert client.post('/api/paper/quotes', json={'contract': c.model_dump(mode='json'), 'bid': '1.95', 'ask': '2'}).status_code == 200
+        response = client.post('/api/ingest/alert', json={'source': 'discord', 'channel_id': 'test', 'author': 'analyst',
+            'raw_text': f'BUY SPY 600C {c.expiry} @ 2.00', 'timestamp': datetime.now(timezone.utc).isoformat()})
+        assert response.status_code == 202
+        deadline = time.monotonic() + 5
+        positions = []
+        while time.monotonic() < deadline:
+            positions = client.get('/api/positions').json()
+            if positions:
+                break
+            time.sleep(.02)
+        assert positions and positions[0]['quantity'] == 25
+        result = client.post('/api/control/kill-switch', json={'confirm': 'LIQUIDATE'}).json()
+        assert result['complete']
+        assert client.get('/api/positions').json() == []
+        assert len(client.get('/api/trades').json()) == 2
+        events = client.get('/api/events').json()
+        assert any(event['event'] == 'ALERT_PARSED' for event in events)

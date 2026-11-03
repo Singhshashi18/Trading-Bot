@@ -6,15 +6,17 @@ No trading engine or broker execution is included.
 
 ## Run and integrate
 
-From the repository root (Python 3.12+):
+From the repository root (Python 3.12+), configure `API_TOKEN` in the local
+`.env` first (see `docs/USER_MANUAL.md`):
 
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn src.api.ingest:app --app-dir discordTradingbot/backend --host 127.0.0.1 --port 8000 --workers 1
+.venv/bin/uvicorn src.main:app --app-dir discordTradingbot/backend --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-Core-engine integration: use `create_app()` and add the engine routes to the
+Core-engine integration: `src.api.routes.create_app()` is the composed
+application; for an isolated queue-only test use `src.api.ingest.create_app()` and add the engine routes to the
 returned FastAPI application.
 A single engine consumer drains `app.state.ingestion.get_nowait()` (raises
 `queue.Empty`). FIFO order is submission order. This is an in-memory queue:
@@ -32,8 +34,9 @@ Responses: 202 queued with SHA-256 ID, 409 duplicate, 422 invalid payload,
 it excludes timestamp. Identical legitimate repeated text within 300 seconds is
 also suppressed. Queue capacity is 1000; dedup cache is bounded to 10000 and
 rejects new alerts rather than silently evicting live fingerprints.
-Bind only to loopback; this API is unauthenticated and intended for local use.
-It is not a hardened multi-user service.
+Bind only to loopback. The composed application requires `Authorization: Bearer`
+with `API_TOKEN` for ingestion and controls. The isolated Ticket 05 ingestion app
+is unauthenticated and intended for tests only; do not deploy it for trading.
 
 ## A: browser userscript
 
@@ -65,7 +68,7 @@ monitor notification calls. Run on the client's desktop, not this headless serve
 Windows and macOS listeners are not implemented. This method sees Discord OS
 notifications only: active/muted channels may not notify, text may be truncated,
 and notifications have no authoritative source channel ID. The CLI channel ID is
-a configured label. The required exact `--summary` filter rejects other titles.
+a configured label. Export `API_TOKEN` to authenticate delivery. The required exact `--summary` filter rejects other titles.
 Only enable capture when that title uniquely identifies the intended source;
 if the OS title omits the channel/server, this adapter cannot safely identify it.
 Enable notifications only for the desired channel and

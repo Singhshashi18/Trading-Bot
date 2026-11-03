@@ -41,6 +41,7 @@ class WebullBroker(BrokerBase):
         self._watched = {}
         self._quote_cache = {}
         self._verified_contracts = set()
+        self._tradable = {}
         self._last_snapshot = 0
         self._quote_lock = asyncio.Lock()
 
@@ -101,15 +102,22 @@ class WebullBroker(BrokerBase):
                 strike=leg.get('option_exercise_price', leg.get('strike_price')),
                 contract_type=leg['option_type'])
 
+    async def validate_contract(self, contract):
+        quote = await self.get_quote(contract)
+        if self._tradable.get(occ_symbol(contract)) != 'OC':
+            raise ValueError('Contract is liquidate-only; new entries blocked')
+        return validate_contract(contract, [quote])
+
     async def get_quote(self, contract):
         symbol = occ_symbol(contract)
         async with self._quote_lock:
             if symbol not in self._verified_contracts:
                 metadata = await self._request('GET', '/trading/instruments/options/contracts/list', {'option_symbols': symbol, 'category': 'US_OPTION', 'status': 'LISTING'})
                 rows = metadata if isinstance(metadata, list) else metadata['data']
-                valid = any(row['symbol'] == symbol and row.get('tradable_status', 'OC') == 'OC' and Decimal(row.get('multiplier', '100')) == 100 and row.get('def_type', 'STANDARD') == 'STANDARD' for row in rows)
+                valid = any(row['symbol'] == symbol and row.get('tradable_status', 'OC') in ('OC', 'CO') and Decimal(row.get('multiplier', '100')) == 100 and row.get('def_type', 'STANDARD') == 'STANDARD' for row in rows)
                 if not valid:
                     raise ValueError('Option contract is missing, nonstandard or not tradable')
+                self._tradable[symbol] = next(row.get('tradable_status', 'OC') for row in rows if row['symbol'] == symbol)
                 self._verified_contracts.add(symbol)
             self._watched.pop(symbol, None)
             self._watched[symbol] = contract

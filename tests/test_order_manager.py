@@ -109,3 +109,70 @@ async def test_bad_quote_does_not_block_other_positions_exit(manager):
     await manager.monitor()
     assert c.key in manager.positions
     assert second.key not in manager.positions
+
+
+@pytest.mark.asyncio
+async def test_cancelled_pending_order_does_not_resurrect(manager):
+    c = contract()
+    await manager.broker.update_quote(OptionQuote(contract=c, bid=2, ask='2.1'))
+    order = await manager.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2))
+    await manager.broker.cancel_order(order.id)
+    await manager.monitor()
+    restarted = OrderManager(manager.broker, RiskManager(Settings(_env_file=None)), manager.db)
+    await restarted.initialize()
+    await restarted.recover_orders()
+    assert not restarted.pending
+
+
+@pytest.mark.asyncio
+async def test_reconciler_records_pending_fill_before_snapshot(manager):
+    c = contract()
+    await manager.broker.update_quote(OptionQuote(contract=c, bid=2, ask='2.1'))
+    order = await manager.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2))
+    await manager.broker.update_quote(OptionQuote(contract=c, bid='1.95', ask=2))
+    assert (await manager.broker.get_order(order.id)).status == 'FILLED'
+    assert not await Reconciler(manager).once()
+    assert manager.positions[c.key].quantity == 23
+    await manager.monitor()
+    assert manager.positions[c.key].quantity == 23
+
+
+@pytest.mark.asyncio
+async def test_partial_entry_residual_is_cancelled_to_allow_stop(manager):
+    class PartialBroker(PaperBroker):
+        async def place_limit_order(self, request):
+            if request.side != 'BUY':
+                return await super().place_limit_order(request)
+            order = await super().place_limit_order(request.model_copy(update={'quantity': 2}))
+            order.request = request
+            order.status = 'PARTIAL'
+            self._orders[order.id] = order
+            return order.model_copy(deep=True)
+    manager.broker = PartialBroker()
+    c = contract()
+    await manager.broker.update_quote(OptionQuote(contract=c, bid='1.95', ask=2))
+    await manager.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2))
+    await manager.broker.update_quote(OptionQuote(contract=c, bid='1.7', ask='1.75'))
+    await manager.monitor()
+    assert not manager.positions
+    assert not manager.pending
+
+
+@pytest.mark.asyncio
+async def test_order_poll_failure_does_not_block_other_stop(manager, monkeypatch):
+    c = contract()
+    other = c.model_copy(update={'symbol': 'QQQ'})
+    await manager.broker.update_quote(OptionQuote(contract=c, bid='1.95', ask=2))
+    await manager.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2))
+    await manager.broker.update_quote(OptionQuote(contract=other, bid=2, ask='2.1'))
+    pending = await manager.handle(TradeSignal(action='ENTRY', contract=other, limit_price=2))
+    original = manager.broker.get_order
+    async def unavailable(order_id):
+        if order_id == pending.id:
+            raise RuntimeError('Broker status unavailable')
+        return await original(order_id)
+    monkeypatch.setattr(manager.broker, 'get_order', unavailable)
+    await manager.broker.update_quote(OptionQuote(contract=c, bid='1.7', ask='1.75'))
+    await manager.monitor()
+    assert c.key not in manager.positions
+    assert manager.risk.state == BotState.RECONCILIATION_REQUIRED

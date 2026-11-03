@@ -75,3 +75,17 @@ async def test_underlying_leg_decoding_and_targeted_quotes():
         assert (await broker.get_quote(c)).contract == c
         await broker.get_quote(c)
         assert len(seen) == 3
+
+
+@pytest.mark.asyncio
+async def test_liquidate_only_contract_can_be_quoted_but_not_entered():
+    c = contract()
+    def handler(req):
+        if req.url.path.endswith('/contracts/list'):
+            return httpx.Response(200, json={'data': [{'symbol': occ_symbol(c), 'tradable_status': 'CO', 'multiplier': '100'}]})
+        return httpx.Response(200, json=[{'symbol': occ_symbol(c), 'bid': '1.95', 'ask': '2', 'quote_time': int(datetime.now(timezone.utc).timestamp() * 1000)}])
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        broker = WebullBroker(Settings(webull_app_key='test', webull_app_secret='test', webull_account_id='test', _env_file=None), client)
+        assert str((await broker.get_quote(c)).bid) == '1.95'
+        with pytest.raises(ValueError, match='liquidate-only'):
+            await broker.validate_contract(c)

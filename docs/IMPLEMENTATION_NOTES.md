@@ -41,3 +41,11 @@ Official references checked:
 GitHub fetch/push attempts failed because the active CLI runtime had no available
 SSH private key. HTTPS required authentication too. Local implementation is not
 proof that the remote branch is current, published or merged.
+
+Final regression coverage also exercises fill-before-reconciliation ordering,
+partial-entry cancellation before protective exits, case-insensitive follow-up
+identity checks, per-order polling failures and Webull liquidate-only contracts.
+The container smoke harness uses random loopback ports and removes its isolated
+resources in a finally block. Run it with `.venv/bin/python scripts/smoke_containers.py`;
+it requires Docker Compose supporting `!override`, Node 22+, and uses its own
+`deshann-build-check` project name. Do not reuse that name for a real deployment.

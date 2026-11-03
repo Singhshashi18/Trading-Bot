@@ -44,7 +44,7 @@ def parse_regex(text: str, now: datetime | None = None) -> TradeSignal | None:
     if len(actions) > 1 or (matches and contract is None):
         return None
     action = actions[0] if actions else SignalAction.ENTRY
-    if not matches and action != SignalAction.ENTRY and re.search(r'\b[A-Z]{2,6}\b', text) and re.sub(r'(?i)ALL[ _-]?OUT|CLOSE(?: ALL)?|EXIT|MOVE|STOP|TO|BREAKEVEN|BE|TRIM|RELOAD|\d+%|\s+', '', text).strip():
+    if not matches and action != SignalAction.ENTRY and re.search(r'\b[A-Z]{2,6}\b', text, re.I) and re.sub(r'(?i)ALL[ _-]?OUT|CLOSE(?: ALL)?|EXIT|MOVE|STOP|TO|BREAKEVEN|BE|TRIM|RELOAD|\d+%|\s+', '', text).strip():
         return None
     price = PRICE.search(text)
     limit = Decimal(price[1]) if price else None
