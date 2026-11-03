@@ -32,4 +32,7 @@ class Settings(BaseSettings):
     webull_access_token: SecretStr = SecretStr('')
     webull_signature_algorithm: Literal['HMAC-SHA256', 'HMAC-SHA1'] = 'HMAC-SHA256'
     discord_bot_token: SecretStr = SecretStr('')
+    discord_user_token: SecretStr = SecretStr('')
     discord_alert_channel_id: str = ''
+    scrape_interval_seconds: int = Field(default=15, gt=2, le=300)
+    max_alert_age_seconds: int = Field(default=90, gt=10, le=600)
