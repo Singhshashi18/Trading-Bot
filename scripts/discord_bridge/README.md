@@ -97,3 +97,33 @@ Tests cover API validation, FIFO/backpressure, dedup expiry, real in-process
 forwarder delivery, notification filtering and webhook payloads/errors. Live
 Discord DOM, D-Bus permission, and a real webhook require client-side acceptance
 checks; they have not been exercised by these tests.
+
+## Client packaging (Chrome/Edge, Windows, macOS)
+
+Start with [CLIENT_SETUP.md](CLIENT_SETUP.md). The Manifest V3 extension needs no
+Tampermonkey and routes authenticated loopback requests through its service
+worker. Its API token is stored in trusted-context-only session storage; the
+Discord page/content script receives neither the token nor arbitrary-fetch access.
+Only one configured channel's new, timestamped text messages are accepted.
+
+The desktop CLI now selects Linux D-Bus, Windows WinRT or macOS visible
+Notification Center Accessibility capture. Native adapters are conditional on OS
+consent/capabilities; they have not been validated on Windows/macOS hardware here.
+macOS cannot access another app's notification feed through UNUserNotificationCenter.
+Its Accessibility reader is experimental, visible-UI-only, and not recommended
+for unattended trading. Windows can require packaged app identity; the Python
+launcher is not an MSIX installer. Use the extension when native permissions or
+notification formats prevent capture. Neither reader accesses private notification
+databases or Discord account internals.
+
+`--check` calls authenticated `/api/status` and exits without listening. Every
+normal startup performs the same check before requesting OS capture. The launchers
+install isolated dependencies only on first use/change and prompt without saving
+the token. Build a credential-free distribution with
+`python scripts/discord_bridge/package_client.py`; output goes to ignored
+`bridge-client-dist/`. Its fixed allowlist excludes secrets, caches and tests.
+
+References:
+[Chrome extension requests](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests),
+[Microsoft listener requirements](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/notification-listener),
+[Apple notification API](https://developer.apple.com/documentation/usernotifications/unusernotificationcenter).

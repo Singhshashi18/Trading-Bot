@@ -18,6 +18,27 @@ class Forwarder:
         self.endpoint = endpoint
         self.client = client
 
+    def check(self):
+        """Authenticated read-only check; never sends an alert or an order."""
+        url = self.endpoint.rsplit('/api/ingest/alert', 1)[0] + '/api/status'
+        headers = {'Authorization': 'Bearer ' + self.token} if self.token else {}
+        try:
+            if self.client is not None:
+                response = self.client.get(url, headers=headers)
+            else:
+                response = httpx.get(url, headers=headers, timeout=5, trust_env=False, follow_redirects=False)
+            if response.status_code in (401, 403):
+                raise ValueError('Backend refused API_TOKEN. Check the trading app token.')
+            response.raise_for_status()
+            result = response.json()
+            if not isinstance(result, dict) or not isinstance(result.get('state'), str):
+                raise ValueError('Unexpected backend status response')
+            return result
+        except (httpx.HTTPError, ValueError) as error:
+            if isinstance(error, ValueError) and str(error).startswith(('Backend refused', 'Unexpected backend')):
+                raise
+            raise ValueError('Backend unreachable. Start the trading app on this computer.') from None
+
     def send(self, channel_id, author, raw_text, timestamp=None):
         payload = dict(source='discord', channel_id=channel_id, author=author,
                        raw_text=raw_text, timestamp=timestamp or datetime.now(timezone.utc).isoformat())
