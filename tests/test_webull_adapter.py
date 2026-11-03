@@ -54,3 +54,24 @@ async def test_wire_contract_and_sandbox():
 def test_live_requires_opt_in():
     with pytest.raises(ValueError, match='disabled'):
         WebullBroker(Settings(webull_paper_trading=False, _env_file=None))
+
+
+@pytest.mark.asyncio
+async def test_underlying_leg_decoding_and_targeted_quotes():
+    c = contract()
+    seen = []
+    def handler(req):
+        seen.append(req)
+        if req.url.path.endswith('/positions/list'):
+            return httpx.Response(200, json=[{'symbol': c.symbol, 'instrument_type': 'OPTION', 'option_strategy': 'SINGLE', 'quantity': '2', 'cost_price': '2', 'last_price': '1.95', 'legs': [{'symbol': c.symbol, 'option_expire_date': str(c.expiry), 'option_type': 'CALL', 'option_exercise_price': '600', 'option_contract_multiplier': '100'}]}])
+        if req.url.path.endswith('/contracts/list'):
+            assert req.url.params['option_symbols'] == occ_symbol(c)
+            return httpx.Response(200, json={'data': [{'symbol': occ_symbol(c), 'tradable_status': 'OC', 'multiplier': '100', 'def_type': 'STANDARD'}]})
+        assert req.url.params['symbols'] == occ_symbol(c)
+        return httpx.Response(200, json=[{'symbol': occ_symbol(c), 'bid': '1.95', 'ask': '2', 'quote_time': int(datetime.now(timezone.utc).timestamp() * 1000)}])
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        broker = WebullBroker(Settings(webull_app_key='test', webull_app_secret='test', webull_account_id='test', _env_file=None), client)
+        assert (await broker.get_positions())[0].contract == c
+        assert (await broker.get_quote(c)).contract == c
+        await broker.get_quote(c)
+        assert len(seen) == 3

@@ -56,3 +56,56 @@ async def test_kill_and_reconcile(manager):
     assert not await manager.broker.get_positions()
     assert manager.risk.state == BotState.EMERGENCY_STOP
     assert not await Reconciler(manager).once()
+
+
+@pytest.mark.asyncio
+async def test_partial_fill_cancel_is_recorded_once(manager):
+    class PartialBroker(PaperBroker):
+        async def place_limit_order(self, request):
+            if request.side != 'BUY':
+                return await super().place_limit_order(request)
+            result = await super().place_limit_order(request.model_copy(update={'quantity': 2}))
+            result.request = request
+            result.status = 'PARTIAL'
+            self._orders[result.id] = result
+            return result.model_copy(deep=True)
+    manager.broker = PartialBroker()
+    c = contract()
+    await manager.broker.update_quote(OptionQuote(contract=c, bid='1.95', ask=2))
+    order = await manager.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2))
+    assert order.status == 'PARTIAL'
+    assert manager.positions[c.key].quantity == 2
+    await manager.monitor()
+    assert manager.positions[c.key].quantity == 2
+    result = await manager.kill_switch()
+    assert result['complete']
+    assert not manager.positions
+    assert manager.realized == Decimal('-10.12')
+
+
+@pytest.mark.asyncio
+async def test_restart_restores_pending_reservation(manager):
+    c = contract()
+    await manager.broker.update_quote(OptionQuote(contract=c, bid='2', ask='2.1'))
+    order = await manager.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2))
+    assert order.status == 'PENDING'
+    restarted = OrderManager(manager.broker, RiskManager(Settings(_env_file=None)), manager.db)
+    await restarted.initialize()
+    await restarted.recover_orders()
+    assert order.id in restarted.pending
+    with pytest.raises(ValueError, match='pending'):
+        await restarted.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2, raw_text='another alert'))
+
+
+@pytest.mark.asyncio
+async def test_bad_quote_does_not_block_other_positions_exit(manager):
+    c = contract()
+    second = c.model_copy(update={'symbol': 'QQQ'})
+    for item in [c, second]:
+        await manager.broker.update_quote(OptionQuote(contract=item, bid='1.95', ask=2))
+        await manager.handle(TradeSignal(action='ENTRY', contract=item, limit_price=2))
+    manager.broker._quotes.pop(c.key)
+    await manager.broker.update_quote(OptionQuote(contract=second, bid='1.7', ask=3))
+    await manager.monitor()
+    assert c.key in manager.positions
+    assert second.key not in manager.positions

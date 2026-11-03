@@ -1,4 +1,6 @@
 """Webull v3 HTTP adapter. HTTP tests do not establish broker certification."""
+import asyncio
+import time
 import base64
 import hashlib
 import hmac
@@ -9,8 +11,9 @@ from urllib.parse import quote
 from uuid import uuid4
 import httpx
 from src.brokers.base import BrokerBase
+from src.parsers.chain_validator import validate_contract
 from src.brokers.symbols import occ_symbol, parse_occ
-from src.models.schemas import OptionQuote, Order, OrderRequest, Position
+from src.models.schemas import Contract, OptionQuote, Order, OrderRequest, Position
 
 
 def sign_request(path, params, body, headers, secret):
@@ -35,6 +38,11 @@ class WebullBroker(BrokerBase):
             raise ValueError('Webull credentials and account ID required')
         self.client = client or httpx.AsyncClient(timeout=10, trust_env=False)
         self._requests = {}
+        self._watched = {}
+        self._quote_cache = {}
+        self._verified_contracts = set()
+        self._last_snapshot = 0
+        self._quote_lock = asyncio.Lock()
 
     async def close(self):
         await self.client.aclose()
@@ -75,10 +83,52 @@ class WebullBroker(BrokerBase):
             if row.get('option_strategy', 'SINGLE') != 'SINGLE' or Decimal(row['quantity']) <= 0:
                 raise ValueError('Unsupported multi-leg or short broker holdings')
             leg = row.get('legs', [{}])[0]
-            contract = parse_occ(leg.get('symbol', row['symbol']))
+            contract = self._leg_contract(leg, row['symbol'])
+            self._watched[occ_symbol(contract)] = contract
             result.append(Position(contract=contract, quantity=int(Decimal(row['quantity'])),
                 average_price=row['cost_price'], mark=row['last_price'], stop_price=Decimal(row['cost_price']) * Decimal('.85')))
         return result
+
+    @staticmethod
+    def _leg_contract(leg, underlying):
+        if Decimal(leg.get('option_contract_multiplier', '100')) != 100:
+            raise ValueError('Nonstandard option multiplier')
+        symbol = leg.get('symbol', underlying)
+        try:
+            return parse_occ(symbol)
+        except ValueError:
+            return Contract(symbol=underlying, expiry=leg['option_expire_date'],
+                strike=leg.get('option_exercise_price', leg.get('strike_price')),
+                contract_type=leg['option_type'])
+
+    async def get_quote(self, contract):
+        symbol = occ_symbol(contract)
+        async with self._quote_lock:
+            if symbol not in self._verified_contracts:
+                metadata = await self._request('GET', '/trading/instruments/options/contracts/list', {'option_symbols': symbol, 'category': 'US_OPTION', 'status': 'LISTING'})
+                rows = metadata if isinstance(metadata, list) else metadata['data']
+                valid = any(row['symbol'] == symbol and row.get('tradable_status', 'OC') == 'OC' and Decimal(row.get('multiplier', '100')) == 100 and row.get('def_type', 'STANDARD') == 'STANDARD' for row in rows)
+                if not valid:
+                    raise ValueError('Option contract is missing, nonstandard or not tradable')
+                self._verified_contracts.add(symbol)
+            self._watched.pop(symbol, None)
+            self._watched[symbol] = contract
+            cached = self._quote_cache.get(symbol)
+            if cached and time.monotonic() - self._last_snapshot < 2.1:
+                return cached
+            # Throttle snapshots to the documented sandbox 30/minute ceiling.
+            delay = 2.1 - (time.monotonic() - self._last_snapshot)
+            if delay > 0:
+                await asyncio.sleep(delay)
+            names = list(self._watched)[-20:]
+            rows = await self._request('GET', '/market-data/options/snapshots/list',
+                {'symbols': ','.join(names), 'category': 'US_OPTION'})
+            self._last_snapshot = time.monotonic()
+            self._quote_cache = {row['symbol']: OptionQuote(contract=parse_occ(row['symbol']),
+                bid=row['bid'], ask=row['ask'], timestamp=datetime.fromtimestamp(int(row['quote_time']) / 1000, timezone.utc)) for row in rows}
+            if symbol not in self._quote_cache:
+                raise ValueError('Requested option has no broker quote')
+            return self._quote_cache[symbol]
 
     async def get_option_chain(self, symbol):
         rows, cursor = [], None
@@ -107,7 +157,8 @@ class WebullBroker(BrokerBase):
         req = self._requests.get(order_id)
         if req is None:
             leg = row.get('legs', [{}])[0]
-            contract = parse_occ(leg.get('symbol', row['symbol']))
+            contract = self._leg_contract(leg, row['symbol'])
+            self._watched[occ_symbol(contract)] = contract
             price = row.get('limit_price') or row.get('filled_price')
             req = OrderRequest(contract=contract, side=row['side'], quantity=int(Decimal(row['total_quantity'])),
                 limit_price=price, reference_price=price, client_order_id=order_id)
@@ -162,6 +213,6 @@ class WebullBroker(BrokerBase):
         position = next((p for p in await self.get_positions() if p.contract.key == contract.key), None)
         if position is None:
             raise ValueError('Position not found')
-        quote = await self.validate_contract(contract)
+        quote = validate_contract(contract, [await self.get_quote(contract)], max_spread=Decimal(1))
         return await self.place_limit_order(OrderRequest(contract=contract, side='SELL', quantity=quantity or position.quantity,
             limit_price=quote.bid, reference_price=quote.bid))

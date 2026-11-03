@@ -1,6 +1,7 @@
 import asyncio
 from decimal import Decimal
 from src.brokers.base import BrokerBase
+from src.parsers.chain_validator import validate_contract
 from src.models.schemas import Contract, OptionQuote, Order, OrderRequest, Position
 
 MAX_SLIPPAGE_ALLOWANCE = Decimal('.10')
@@ -89,7 +90,7 @@ class PaperBroker(BrokerBase):
                     raise ValueError('Client order ID reused with different payload')
                 return prior.model_copy(deep=True)
             # Validate before accepting; no fills on stale/unknown quotes.
-            quote = await self.validate_contract(request.contract)
+            quote = validate_contract(request.contract, [await self.get_quote(request.contract)], max_spread=Decimal(1) if request.side == 'SELL' else Decimal('.20'))
             order = Order(id=request.client_order_id, request=request, status='PENDING')
             self._orders[order.id] = order
             self._try_fill(order, quote)
@@ -98,7 +99,7 @@ class PaperBroker(BrokerBase):
     async def cancel_order(self, order_id):
         async with self._lock:
             order = self._orders[order_id]
-            if order.status == 'PENDING':
+            if order.status in ('PENDING', 'PARTIAL'):
                 order.status = 'CANCELLED'
             return order.model_copy(deep=True)
 
@@ -106,7 +107,7 @@ class PaperBroker(BrokerBase):
         position = self._positions.get(contract.key)
         if position is None:
             raise ValueError('Position not found')
-        quote = await self.validate_contract(contract)
+        quote = validate_contract(contract, [await self.get_quote(contract)], max_spread=Decimal(1))
         if quote.bid <= 0:
             raise ValueError('No executable bid')
         return await self.place_limit_order(OrderRequest(contract=contract, side='SELL',

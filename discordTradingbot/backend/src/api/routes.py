@@ -95,7 +95,7 @@ def create_app(settings=None, broker=None, database=None, background=True):
         await manager.initialize()
         async with database.sessions() as session:
             config = await session.scalar(select(AuditLog).where(AuditLog.event == 'CONFIG_UPDATED').order_by(AuditLog.id.desc()).limit(1))
-            last_stop = await session.scalar(select(AuditLog).where(AuditLog.event.in_(['EMERGENCY_STOP', 'CIRCUIT_BREAKER_TRIGGERED', 'ORDER_UNCERTAIN', 'RECONCILIATION_DRIFT'])).order_by(AuditLog.id.desc()).limit(1))
+            last_stop = await session.scalar(select(AuditLog).where(AuditLog.event.in_(['EMERGENCY_STOP', 'CIRCUIT_BREAKER_TRIGGERED', 'ORDER_UNCERTAIN', 'RECONCILIATION_DRIFT', 'MONITOR_FAILED', 'RECONCILIATION_FAILED', 'EXIT_FAILED'])).order_by(AuditLog.id.desc()).limit(1))
             trades = (await session.scalars(select(TradeRow))).all()
         if config:
             import json
@@ -108,6 +108,7 @@ def create_app(settings=None, broker=None, database=None, background=True):
             broker._positions = {key: p.model_copy(deep=True) for key, p in manager.positions.items()}
         if last_stop:
             manager.risk.state = BotState.EMERGENCY_STOP if last_stop.event == 'EMERGENCY_STOP' else BotState.PAUSED_CIRCUIT_BREAKER if last_stop.event == 'CIRCUIT_BREAKER_TRIGGERED' else BotState.RECONCILIATION_REQUIRED
+        await manager.recover_orders()
         await Reconciler(manager).once()
         tasks = []
         if background:

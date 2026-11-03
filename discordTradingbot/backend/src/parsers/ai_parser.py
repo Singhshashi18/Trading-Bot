@@ -42,6 +42,8 @@ class HybridParser:
             contract = None
             if all(value is not None for value in (result.symbol, result.strike, result.expiry, result.contract_type)):
                 contract = Contract(symbol=result.symbol, strike=result.strike, expiry=result.expiry, contract_type=result.contract_type)
+            if result.action not in ('ENTRY', 'RELOAD') and contract is None:
+                return None
             return TradeSignal(action=result.action, contract=contract,
                 limit_price=Decimal(result.limit_price) if result.limit_price else None,
                 raw_text=text, timestamp=now)

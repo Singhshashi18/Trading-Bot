@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from sqlalchemy import select, delete
 from src.models.db_models import AuditLog, PositionRow, TradeRow, ProcessedMessage
-from src.models.schemas import OrderRequest, Position, SignalAction
+from src.models.schemas import Order, OrderRequest, Position, SignalAction
 from src.risk.risk_manager import BotState
 from src.parsers.chain_validator import validate_contract
 
@@ -17,6 +17,7 @@ class OrderManager:
         self.realized = Decimal(0)
         self.pending = {}
         self._recorded = set()
+        self._fills = {}
         self._lock = asyncio.Lock()
 
     async def audit(self, event, detail):
@@ -32,9 +33,54 @@ class OrderManager:
         async with self.db.sessions() as session:
             rows = (await session.scalars(select(PositionRow))).all()
             self.positions = {row.contract_key: Position.model_validate_json(row.payload) for row in rows}
-            self._recorded = set((await session.scalars(select(TradeRow.id))).all())
+            trades = (await session.scalars(select(TradeRow))).all()
+            self._recorded = {row.id for row in trades}
+            for row in trades:
+                order_id = row.id.rsplit(':', 1)[0]
+                qty, notional, fee = self._fills.get(order_id, (0, Decimal(0), Decimal(0)))
+                self._fills[order_id] = (qty + row.quantity, notional + Decimal(row.price) * row.quantity, fee + Decimal(row.fee))
         # Broker state must be explicitly reconciled before accepting entries.
         await self.refresh_realized()
+
+    async def recover_orders(self):
+        async with self.db.sessions() as session:
+            logs = (await session.scalars(select(AuditLog).where(AuditLog.event.in_(['ORDER_INTENT', 'ORDER_ACK'])).order_by(AuditLog.id))).all()
+        intents, acks = {}, {}
+        for log in logs:
+            if log.event == 'ORDER_INTENT':
+                req = OrderRequest.model_validate_json(log.detail)
+                intents[req.client_order_id] = req
+            else:
+                ack = json.loads(log.detail)
+                acks[ack.get('client_order_id', ack['id'])] = ack
+        for client_id, request in intents.items():
+            ack = acks.get(client_id)
+            if ack is None:
+                self.risk.state = BotState.RECONCILIATION_REQUIRED
+                await self.audit('ORDER_UNCERTAIN', client_id)
+                continue
+            if ack['status'] not in ('PENDING', 'PARTIAL'):
+                continue
+            order_id = ack['id']
+            filled = self._fills.get(order_id, (0, 0, 0))[0]
+            if filled >= request.quantity:
+                continue
+            # Recreate simulator resting orders; real brokers remain authoritative.
+            from src.brokers.paper import PaperBroker
+            if isinstance(self.broker, PaperBroker):
+                self.broker._orders[order_id] = Order(id=order_id, request=request, status='PENDING')
+            elif hasattr(self.broker, '_requests'):
+                self.broker._requests[order_id] = request
+            order = await self.broker.get_order(order_id)
+            await self._record_fill(order)
+            if order.status in ('PENDING', 'PARTIAL'):
+                self.pending[order.id] = order
+        for order in await self.broker.get_orders():
+            if order.status in ('PENDING', 'PARTIAL'):
+                self.pending[order.id] = order
+                if order.request.client_order_id not in intents:
+                    self.risk.state = BotState.RECONCILIATION_REQUIRED
+                    await self.audit('ORDER_UNCERTAIN', 'Broker reports an unmanaged open order')
 
     async def refresh_realized(self):
         midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -47,15 +93,20 @@ class OrderManager:
         session.add_all([PositionRow(contract_key=key, payload=p.model_dump_json()) for key, p in self.positions.items()])
 
     async def _record_fill(self, order):
-        if order.status != 'FILLED' or order.id in self._recorded:
+        prior_qty, prior_notional, prior_fee = self._fills.get(order.id, (0, Decimal(0), Decimal(0)))
+        if order.filled_quantity <= prior_qty:
             return
         if order.fill_price is None or order.filled_quantity <= 0:
             self.risk.state = BotState.RECONCILIATION_REQUIRED
             raise ValueError('Broker fill lacks price or quantity')
-        req, price, qty = order.request, order.fill_price, order.filled_quantity
+        req = order.request
+        qty = order.filled_quantity - prior_qty
+        price = (order.fill_price * order.filled_quantity - prior_notional) / qty
+        fee = max(Decimal(0), order.fee - prior_fee)
+        trade_id = f'{order.id}:{order.filled_quantity}'
         key = req.contract.key
         existing = self.positions.get(key)
-        pnl = -order.fee
+        pnl = -fee
         if req.side == 'BUY':
             if existing:
                 total = existing.quantity + qty
@@ -74,15 +125,19 @@ class OrderManager:
             existing.quantity -= qty
             if not existing.quantity:
                 del self.positions[key]
+            elif price >= existing.average_price * Decimal('1.10'):
+                existing.stage = 1
+                existing.stop_price = max(existing.stop_price, existing.average_price)
         try:
             async with self.db.sessions.begin() as session:
-                session.add(TradeRow(id=order.id, contract_key=key, side=req.side, quantity=qty,
-                    price=price, fee=order.fee, pnl=pnl))
+                session.add(TradeRow(id=trade_id, contract_key=key, side=req.side, quantity=qty,
+                    price=price, fee=fee, pnl=pnl))
                 await self.save_positions(session)
         except Exception:
             self.risk.state = BotState.RECONCILIATION_REQUIRED
             raise
-        self._recorded.add(order.id)
+        self._recorded.add(trade_id)
+        self._fills[order.id] = (order.filled_quantity, order.fill_price * order.filled_quantity, order.fee)
         await self.refresh_realized()
         await self.event('ORDER_FILLED', {'order_id': order.id, 'side': req.side, 'quantity': qty, 'price': str(price)})
         if self.notifier:
@@ -95,13 +150,10 @@ class OrderManager:
         await self.audit('ORDER_INTENT', request.model_dump_json())
         try:
             order = await self.broker.place_limit_order(request)
-            if order.status == 'PARTIAL':
-                self.risk.state = BotState.RECONCILIATION_REQUIRED
-                raise ValueError('Partial broker fill requires reconciliation')
-            if order.status == 'PENDING':
+            if order.status in ('PENDING', 'PARTIAL'):
                 self.pending[order.id] = order
             await self._record_fill(order)
-            await self.audit('ORDER_ACK', json.dumps({'id': order.id, 'status': order.status}))
+            await self.audit('ORDER_ACK', json.dumps({'id': order.id, 'client_order_id': request.client_order_id, 'status': order.status}))
             return order
         except Exception:
             # An HTTP timeout may occur after the broker accepted an order. Never retry blindly.
@@ -113,11 +165,11 @@ class OrderManager:
         async with self._lock:
             await self.refresh_realized()
             if signal.action in (SignalAction.ENTRY, SignalAction.RELOAD):
-                chain = await self.broker.get_option_chain(signal.contract.symbol)
-                quote = validate_contract(signal.contract, chain, max_spread=self.risk.settings.max_spread, max_age=self.risk.settings.max_quote_age)
+                quote = validate_contract(signal.contract, [await self.broker.get_quote(signal.contract)], max_spread=self.risk.settings.max_spread, max_age=self.risk.settings.max_quote_age)
                 # Pending orders reserve the whole slot and are not layered into.
                 if any(o.request.side == 'BUY' for o in self.pending.values()):
                     raise ValueError('Entry pending; await broker reconciliation')
+                await self.update_risk()
                 cash = await self.broker.get_balance()
                 # Reserve a conservative transaction-fee cushion before sizing.
                 quantity = self.risk.size_entry(signal, quote.ask, max(Decimal(0), cash - Decimal('10')),
@@ -157,12 +209,36 @@ class OrderManager:
     async def _sell(self, position, quantity):
         if any(o.request.contract.key == position.contract.key for o in self.pending.values()):
             raise ValueError('Order already pending for this position')
-        quote = validate_contract(position.contract, await self.broker.get_option_chain(position.contract.symbol),
-            max_spread=self.risk.settings.max_spread, max_age=self.risk.settings.max_quote_age)
+        quote = validate_contract(position.contract, [await self.broker.get_quote(position.contract)],
+            max_spread=Decimal(1), max_age=self.risk.settings.max_quote_age)
         if quote.bid <= 0:
             raise ValueError('No executable bid')
         return await self._place(OrderRequest(contract=position.contract, side='SELL', quantity=quantity,
             limit_price=quote.bid, reference_price=quote.bid))
+
+    async def update_risk(self):
+        self.risk.update_pnl(self.realized, sum((p.unrealized_pnl for p in self.positions.values()), Decimal(0)))
+        if self.risk.state == BotState.PAUSED_CIRCUIT_BREAKER:
+            async with self.db.sessions() as session:
+                prior = await session.scalar(select(AuditLog).where(AuditLog.event == 'CIRCUIT_BREAKER_TRIGGERED').limit(1))
+            if prior is None:
+                await self.audit('CIRCUIT_BREAKER_TRIGGERED', str(self.realized))
+                await self.event('CIRCUIT_BREAKER_TRIGGERED', {'state': self.risk.state})
+                await self.notify('circuit_breaker', 'Daily loss threshold reached; entries locked')
+            for order in await self.broker.get_orders():
+                if order.status in ('PENDING', 'PARTIAL') and order.request.side == 'BUY':
+                    result = await self.broker.cancel_order(order.id)
+                    await self._record_fill(result)
+                    if result.status in ('FILLED', 'CANCELLED', 'REJECTED'):
+                        self.pending.pop(order.id, None)
+                        await self.audit('ORDER_ACK', json.dumps({'id': result.id, 'client_order_id': result.request.client_order_id, 'status': result.status}))
+
+    async def notify(self, kind, text):
+        if self.notifier:
+            try:
+                await asyncio.to_thread(self.notifier.notify, kind, text)
+            except RuntimeError:
+                await self.audit('NOTIFICATION_FAILED', kind)
 
     async def monitor(self):
         async with self._lock:
@@ -171,34 +247,38 @@ class OrderManager:
                 await self._record_fill(order)
                 if order.status in ('FILLED', 'CANCELLED', 'REJECTED'):
                     del self.pending[order_id]
-                elif order.status == 'PARTIAL':
-                    self.risk.state = BotState.RECONCILIATION_REQUIRED
-            for position in list(self.positions.values()):
-                quote = validate_contract(position.contract, await self.broker.get_option_chain(position.contract.symbol),
-                    max_spread=self.risk.settings.max_spread, max_age=self.risk.settings.max_quote_age)
-                position.mark = quote.bid
-            await self.refresh_realized()
-            old_state = self.risk.state
-            self.risk.update_pnl(self.realized, sum((p.unrealized_pnl for p in self.positions.values()), Decimal(0)))
-            if old_state != self.risk.state:
-                await self.audit('CIRCUIT_BREAKER_TRIGGERED', str(self.realized))
-                await self.event('CIRCUIT_BREAKER_TRIGGERED', {'state': self.risk.state})
-                for order in await self.broker.get_orders():
-                    if order.status == 'PENDING' and order.request.side == 'BUY':
-                        await self.broker.cancel_order(order.id)
+                    await self.audit('ORDER_ACK', json.dumps({'id': order.id, 'client_order_id': order.request.client_order_id, 'status': order.status}))
+            quoted = set()
             for key, position in list(self.positions.items()):
-                if any(o.request.contract.key == key for o in self.pending.values()):
+                try:
+                    quote = validate_contract(position.contract, [await self.broker.get_quote(position.contract)],
+                        max_spread=Decimal(1), max_age=self.risk.settings.max_quote_age)
+                    position.mark = quote.bid
+                    quoted.add(key)
+                except Exception:
+                    if self.risk.state in (BotState.RUNNING, BotState.PAUSED):
+                        self.risk.state = BotState.RECONCILIATION_REQUIRED
+                    await self.audit('MONITOR_FAILED', f'Quote unavailable: {key}; other positions still monitored')
+            await self.refresh_realized()
+            await self.update_risk()
+            for key, position in list(self.positions.items()):
+                if key not in quoted or any(o.request.contract.key == key for o in self.pending.values()):
                     continue
                 levels = self.risk.levels(position.average_price, self.risk.settings.stop_loss)
-                if position.mark <= position.stop_price:
-                    await self._sell(position, position.quantity)
-                elif position.mark >= levels['target2']:
-                    await self._sell(position, position.quantity)
-                elif position.stage == 0 and position.mark >= levels['target1']:
-                    order = await self._sell(position, max(1, position.quantity // 2))
-                    if order.status == 'FILLED' and key in self.positions:
-                        position.stage = 1
-                        position.stop_price = max(position.stop_price, position.average_price)
+                try:
+                    if position.mark <= position.stop_price:
+                        await self._sell(position, position.quantity)
+                        await self.notify('stop_loss', f'Stop exit submitted: {key}')
+                    elif position.mark >= levels['target2']:
+                        await self._sell(position, position.quantity)
+                        await self.notify('trim', f'Final target exit submitted: {key}')
+                    elif position.stage == 0 and position.mark >= levels['target1']:
+                        await self._sell(position, max(1, position.quantity // 2))
+                        await self.notify('trim', f'First target trim submitted: {key}')
+                except Exception:
+                    if self.risk.state in (BotState.RUNNING, BotState.PAUSED):
+                        self.risk.state = BotState.RECONCILIATION_REQUIRED
+                    await self.audit('EXIT_FAILED', key)
             async with self.db.sessions.begin() as session:
                 await self.save_positions(session)
             await self.event('POSITION_UPDATED', [p.model_dump(mode='json') for p in self.positions.values()])
@@ -211,8 +291,13 @@ class OrderManager:
             for order in await self.broker.get_orders():
                 if order.status in ('PENDING', 'PARTIAL'):
                     try:
-                        await self.broker.cancel_order(order.id)
-                        self.pending.pop(order.id, None)
+                        result = await self.broker.cancel_order(order.id)
+                        await self._record_fill(result)
+                        if result.status in ('FILLED', 'CANCELLED', 'REJECTED'):
+                            self.pending.pop(order.id, None)
+                            await self.audit('ORDER_ACK', json.dumps({'id': result.id, 'client_order_id': result.request.client_order_id, 'status': result.status}))
+                        else:
+                            errors.append(f'Cancellation unconfirmed: {order.id}')
                     except Exception:
                         errors.append(f'Cancellation failed: {order.id}')
             for position in await self.broker.get_positions():
@@ -224,5 +309,9 @@ class OrderManager:
                         self.pending[order.id] = order
                 except Exception:
                     errors.append(f'Liquidation failed: {position.contract.key}')
+            remaining_orders = await self.broker.get_orders()
+            remaining_positions = await self.broker.get_positions()
+            if any(o.status in ('PENDING', 'PARTIAL') for o in remaining_orders) or remaining_positions:
+                errors.append('Broker still reports open orders or positions; verify in broker application')
             await self.audit('EMERGENCY_RESULT', json.dumps(errors))
             return {'state': self.risk.state, 'errors': errors, 'complete': not errors}

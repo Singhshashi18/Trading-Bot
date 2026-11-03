@@ -22,6 +22,8 @@ class RiskManager:
         self._seen = {}
 
     def update_pnl(self, realized, unrealized):
+        if self.state == BotState.EMERGENCY_STOP:
+            return self.state
         if Decimal(realized) + Decimal(unrealized) <= -self.settings.daily_loss_limit:
             self.state = BotState.PAUSED_CIRCUIT_BREAKER
         return self.state

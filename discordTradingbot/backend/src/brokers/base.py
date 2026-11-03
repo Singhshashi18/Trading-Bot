@@ -17,8 +17,15 @@ class BrokerBase(ABC):
     async def get_option_chain(self, symbol: str) -> list[OptionQuote]:
         raise NotImplementedError
 
+    async def get_quote(self, contract: Contract) -> OptionQuote:
+        chain = await self.get_option_chain(contract.symbol)
+        quote = next((q for q in chain if q.contract.key == contract.key), None)
+        if quote is None:
+            raise ValueError('Contract not found in option chain')
+        return quote
+
     async def validate_contract(self, contract: Contract) -> OptionQuote:
-        return validate_contract(contract, await self.get_option_chain(contract.symbol))
+        return validate_contract(contract, [await self.get_quote(contract)])
 
     @abstractmethod
     async def place_limit_order(self, request: OrderRequest) -> Order:

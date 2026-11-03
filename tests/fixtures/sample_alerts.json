@@ -1,0 +1,14 @@
+{
+  "profit": [
+    {"text":"BUY SPY 600C 2099-11-06 @ 2.00","bid":"1.95","ask":"2.00"},
+    {"bid":"2.20","ask":"2.25","expect_quantity":13},
+    {"bid":"2.40","ask":"2.45","expect_quantity":0}
+  ],
+  "loss": [
+    {"text":"BUY SPY 600C 2099-11-06 @ 2.00","bid":"1.95","ask":"2.00"},
+    {"text":"ALL OUT","bid":"1.70","ask":"1.75"},
+    {"text":"BUY QQQ 500P 2099-11-06 @ 2.00","bid":"1.95","ask":"2.00"},
+    {"text":"ALL OUT","bid":"1.88","ask":"1.93"},
+    {"text":"BUY AAPL 200C 2099-11-06 @ 2.00","bid":"1.95","ask":"2.00","expect_blocked":true}
+  ]
+}

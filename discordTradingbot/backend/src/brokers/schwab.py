@@ -9,6 +9,7 @@ from decimal import Decimal
 from urllib.parse import urlencode
 import httpx
 from src.brokers.base import BrokerBase
+from src.parsers.chain_validator import validate_contract
 from src.brokers.symbols import occ_symbol, parse_occ
 from src.models.schemas import OptionQuote, Order, OrderRequest, Position
 
@@ -176,6 +177,6 @@ class SchwabBroker(BrokerBase):
         position = next((p for p in await self.get_positions() if p.contract.key == contract.key), None)
         if position is None:
             raise ValueError('Position not found')
-        quote = await self.validate_contract(contract)
+        quote = validate_contract(contract, [await self.get_quote(contract)], max_spread=Decimal(1))
         return await self.place_limit_order(OrderRequest(contract=contract, side='SELL', quantity=quantity or position.quantity,
             limit_price=quote.bid, reference_price=quote.bid))
