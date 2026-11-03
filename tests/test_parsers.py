@@ -1,0 +1,55 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+import pytest
+from src.models.schemas import OptionQuote
+from src.parsers.regex_rules import parse_regex
+from src.parsers.chain_validator import validate_contract
+from src.parsers.ai_parser import HybridParser, Extraction
+
+NOW = datetime(2026, 11, 3, 12, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize('symbol', ['SPY', 'QQQ', 'AAPL', 'TSLA', 'NVDA'])
+@pytest.mark.parametrize('kind,expected', [('C', 'CALL'), ('Calls', 'CALL'), ('P', 'PUT'), ('Puts', 'PUT')])
+def test_entries(symbol, kind, expected):
+    signal = parse_regex(f'BUY ${symbol} 600{kind} 11/06 @ 2.50', NOW)
+    assert signal.contract.symbol == symbol
+    assert signal.contract.contract_type == expected
+    assert signal.contract.expiry.isoformat() == '2026-11-06'
+    assert signal.limit_price == Decimal('2.50')
+
+
+@pytest.mark.parametrize('text,action', [('TRIM 50%', 'TRIM'), ('ALL OUT', 'ALL_OUT'), ('MOVE STOP BREAKEVEN', 'MOVE_STOP_BREAKEVEN'), ('stop to BE', 'MOVE_STOP_BREAKEVEN'), ('RELOAD SPY 600C 2026-11-06 @ 2', 'RELOAD')])
+def test_followups(text, action):
+    assert parse_regex(text, NOW).action == action
+
+
+@pytest.mark.parametrize('text', ['hello room', 'watch SPY 600C 11/06 @ 2', 'SPY 600C @ 2', 'SPY 600C 11/99 @ 2', 'SPY 600C 11/06 @ 0', 'SPY 600C 11/06 @ 2 QQQ 500P', 'do not buy SPY 600C 11/06 @ 2'])
+def test_ambiguous_rejected(text):
+    assert parse_regex(text, NOW) is None
+
+
+def test_chain_validation():
+    contract = parse_regex('SPY 600C 11/06 @ 2', NOW).contract
+    quote = OptionQuote(contract=contract, bid='1.90', ask='2', timestamp=NOW)
+    assert validate_contract(contract, [quote], now=NOW) == quote
+    with pytest.raises(ValueError, match='spread'):
+        validate_contract(contract, [quote.model_copy(update={'bid': Decimal('1')})], now=NOW)
+    with pytest.raises(ValueError, match='not found'):
+        validate_contract(contract, [], now=NOW)
+    with pytest.raises(ValueError, match='Stale'):
+        validate_contract(contract, [quote], now=NOW.replace(minute=1))
+
+
+@pytest.mark.asyncio
+async def test_ai_fallback_uses_structured_output():
+    class Completions:
+        async def parse(self, **kwargs):
+            assert kwargs['model'] == 'gpt-4o-mini'
+            result = Extraction(actionable=True, action='ENTRY', symbol='SPY', strike='600', expiry='2026-11-06', contract_type='CALL', limit_price='2')
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(parsed=result))])
+    client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+    result = await HybridParser(client).parse('Taking the six hundred calls on SPY this Friday for two dollars', NOW)
+    assert result.contract.symbol == 'SPY'
+    assert result.limit_price == 2
