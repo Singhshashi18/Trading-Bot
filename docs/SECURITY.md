@@ -50,3 +50,4 @@ This document details all security policies, capital preservation controls, and 
    - Endpoints executing trades, adjusting settings, or triggering the Kill Switch require a secret Bearer token (`SECRET_KEY`).
 3. **Double Confirmation on Critical Actions**:
    - The frontend Emergency Kill Switch requires deliberate two-step confirmation before dispatching liquidation calls.
+
