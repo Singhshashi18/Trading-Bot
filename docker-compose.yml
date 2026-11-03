@@ -1,0 +1,40 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: discordTradingbot/backend/Dockerfile
+    environment:
+      API_TOKEN: ${API_TOKEN:?Set API_TOKEN to a random URL-safe token of at least 16 characters}
+      DATABASE_URL: sqlite+aiosqlite:////app/data/trading.db
+      ACTIVE_BROKER: ${ACTIVE_BROKER:-paper}
+      WEBULL_PAPER_TRADING: ${WEBULL_PAPER_TRADING:-true}
+      LIVE_TRADING_ENABLED: ${LIVE_TRADING_ENABLED:-false}
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - trading-data:/app/data
+    ports:
+      - "127.0.0.1:8000:8000"
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    stop_grace_period: 30s
+  frontend:
+    build:
+      context: discordTradingbot/frontend
+      args:
+        BACKEND_URL: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    init: true
+    restart: unless-stopped
+volumes:
+  trading-data:
