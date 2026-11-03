@@ -182,3 +182,4 @@ def test_launcher_installs_once_then_reuses_environment(tmp_path, monkeypatch):
     requirements.write_text('httpx>=0.28,<1\n')
     assert launcher.main(['--check']) == 0
     assert len(installs) == 2
+

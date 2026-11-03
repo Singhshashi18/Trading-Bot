@@ -72,3 +72,4 @@ def test_extracted_client_has_working_cli_imports(tmp_path):
     root = tmp_path / 'extracted/deshann-discord-bridge'
     result = subprocess.run([sys.executable, str(root / 'scripts/discord_bridge/desktop_notifications.py'), '--help'], cwd=root, capture_output=True, text=True, check=True)
     assert '--check' in result.stdout
+

@@ -17,6 +17,12 @@ export default function LoginView({ onConnect }: LoginViewProps) {
     }
   };
 
+  const handleQuickConnect = () => {
+    const testToken = 'local-test-token-1234567890abcdef';
+    setDraftToken(testToken);
+    onConnect(testToken);
+  };
+
   return (
     <div className="min-h-screen bg-[#0D1B2A] flex items-center justify-center p-4">
       <main className="bg-[#1B263B] border border-[#415A77]/50 rounded-3xl p-8 sm:p-10 max-w-md w-full shadow-2xl backdrop-blur-xl relative">
@@ -40,25 +46,28 @@ export default function LoginView({ onConnect }: LoginViewProps) {
           Connect to the local execution engine to monitor Discord signals, risk parameters, and broker orders.
         </p>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" autoComplete="off">
           <div>
-            <label htmlFor="api-token" className="block text-xs font-bold text-[#F4F1DE] uppercase tracking-wider mb-2">
+            <label htmlFor="trading-token-field" className="block text-xs font-bold text-[#F4F1DE] uppercase tracking-wider mb-2">
               Trading API token
             </label>
             <input
-              id="api-token"
+              id="trading-token-field"
+              name="trading_session_token_key"
               type="password"
               required
               minLength={16}
               pattern="[A-Za-z0-9_-]+"
-              autoComplete="off"
+              autoComplete="new-password"
+              data-1p-ignore="true"
+              data-lpignore="true"
               placeholder="Enter 16+ character bearer token"
               value={draftToken}
               onChange={(e) => setDraftToken(e.target.value)}
               className="w-full px-4 py-3 rounded-xl bg-[#0D1B2A] border border-[#415A77]/60 text-[#F4F1DE] font-mono text-sm focus:outline-none focus:border-[#D4C4A8] focus:ring-1 focus:ring-[#D4C4A8]"
             />
             <small className="text-[11px] text-[#8E9AAF] mt-1.5 block">
-              Kept in memory for this tab. Reloading signs you out.
+              Persisted in this browser until you click Disconnect.
             </small>
           </div>
 
@@ -71,10 +80,10 @@ export default function LoginView({ onConnect }: LoginViewProps) {
 
           <button
             type="button"
-            onClick={() => setDraftToken('local-test-token-1234567890abcdef')}
+            onClick={handleQuickConnect}
             className="w-full py-2.5 px-3 rounded-lg text-xs font-semibold text-[#D4C4A8] bg-[#D4C4A8]/10 hover:bg-[#D4C4A8]/20 border border-dashed border-[#D4C4A8]/50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
-            <KeyIcon className="w-3.5 h-3.5" /> Fill Local Test Token (1234567890abcdef)
+            <KeyIcon className="w-3.5 h-3.5" /> ⚡ 1-Click Connect Local Test Desk
           </button>
         </form>
       </main>

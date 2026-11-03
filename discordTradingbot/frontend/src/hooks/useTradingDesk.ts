@@ -16,6 +16,26 @@ export function useTradingDesk() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('trading_desk_token');
+      if (saved && saved.length >= 16) {
+        setToken(saved);
+      }
+    }
+  }, []);
+
+  const setDeskToken = (newToken: string) => {
+    setToken(newToken);
+    if (typeof window !== 'undefined') {
+      if (newToken) {
+        localStorage.setItem('trading_desk_token', newToken);
+      } else {
+        localStorage.removeItem('trading_desk_token');
+      }
+    }
+  };
+
   const request = useCallback(
     async (path: string, method = 'GET', body?: unknown) => {
       const response = await fetch(`/api/${path}`, {
@@ -132,11 +152,11 @@ export function useTradingDesk() {
     }
   };
 
-  const logout = () => setToken('');
+  const logout = () => setDeskToken('');
 
   return {
     token,
-    setToken,
+    setToken: setDeskToken,
     status,
     positions,
     trades,

@@ -103,3 +103,4 @@ export function usePerformanceCurve(status: Status | null, trades: Trade[]) {
     };
   }, [trades, currentEquity, status, targetProfit, lossLimit]);
 }
+

@@ -83,3 +83,4 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
             await database.close()
 
     return lifespan
+
