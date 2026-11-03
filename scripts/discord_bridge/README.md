@@ -48,7 +48,7 @@ Existing visible history is skipped at attachment. Newly rendered messages must
 be less than 30 seconds old; older history is ignored. Text messages are
 captured; embeds, attachments and edits are not supported. Browser DOM selectors
 can change. Check the console and the received payload before relying on it.
-Grouped messages may lack author metadata and arrive as `unknown`. Keep the
+Grouped messages lacking author metadata are skipped with a console error. Keep the
 browser open on the target channel. There is no durable replay or retry after
 failed delivery. Account/server rules may restrict automated capture; confirm
 permission with the room operator before enabling it.
@@ -57,7 +57,7 @@ permission with the room operator before enabling it.
 
 ```sh
 .venv/bin/pip install -r scripts/discord_bridge/requirements-linux.txt
-.venv/bin/python -m scripts.discord_bridge.desktop_notifications --channel-id 123
+.venv/bin/python -m scripts.discord_bridge.desktop_notifications --channel-id 123 --summary "EXACT SOURCE-SPECIFIC NOTIFICATION TITLE"
 ```
 
 Requires a Linux graphical session with D-Bus notifications and permission to
@@ -65,7 +65,10 @@ monitor notification calls. Run on the client's desktop, not this headless serve
 Windows and macOS listeners are not implemented. This method sees Discord OS
 notifications only: active/muted channels may not notify, text may be truncated,
 and notifications have no authoritative source channel ID. The CLI channel ID is
-a configured label. Enable notifications only for the desired channel and
+a configured label. The required exact `--summary` filter rejects other titles.
+Only enable capture when that title uniquely identifies the intended source;
+if the OS title omits the channel/server, this adapter cannot safely identify it.
+Enable notifications only for the desired channel and
 validate the actual notification format. Do not use this method for unattended
 trading until channel and author identity can be verified. Use one capture method
 at a time because their author/text formatting may differ and bypass dedup.

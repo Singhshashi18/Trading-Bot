@@ -62,9 +62,10 @@ def test_forwarder_rejects_remote_endpoints():
 def test_notification_filter_and_delivery():
     from scripts.discord_bridge.desktop_notifications import notification_payload
     from scripts.discord_bridge.forwarder import Forwarder
-    assert notification_payload(['Mail', 0, '', 'sender', 'message'], '123') is None
-    assert notification_payload(['Discord', 0, '', 'analyst', ''], '123') is None
-    payload = notification_payload(['Discord', 0, '', 'analyst', 'BUY SPY'], '123')
+    assert notification_payload(['Mail', 0, '', 'sender', 'message'], '123', 'analyst') is None
+    assert notification_payload(['Discord', 0, '', 'analyst', ''], '123', 'analyst') is None
+    payload = notification_payload(['Discord', 0, '', 'analyst', 'BUY SPY'], '123', 'analyst')
+    assert notification_payload(['Discord', 0, '', 'other room', 'BUY SPY'], '123', 'analyst') is None
     app = create_app()
     with TestClient(app) as client:
         assert Forwarder(client=client).send(**payload)

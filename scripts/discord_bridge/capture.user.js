@@ -32,7 +32,11 @@
       // Reject older history loaded by scrolling (and messages after long disconnects).
       if (Math.abs(Date.now() - Date.parse(timestamp)) > 30000) continue;
       const author = message.querySelector('[id^="message-username-"]')?.textContent
-        || message.querySelector('h3')?.textContent || 'unknown';
+        || '';
+      if (!author.trim()) {
+        console.error('Alert bridge skipped message without author metadata');
+        continue;
+      }
       const payload = {source: 'discord', channel_id: channel, author,
         raw_text: content.textContent.trim(), timestamp};
       GM_xmlhttpRequest({method: 'POST', url: 'http://127.0.0.1:8000/api/ingest/alert',
