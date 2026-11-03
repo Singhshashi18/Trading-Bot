@@ -1,0 +1,31 @@
+from decimal import Decimal
+from typing import Literal
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file='.env', extra='ignore')
+    initial_balance: Decimal = Field(default=Decimal('25000'), gt=0)
+    max_position: Decimal = Field(default=Decimal('5000'), gt=0, le=5000)
+    stop_loss: Decimal = Field(default=Decimal('0.15'), gt=0, le=Decimal('0.15'))
+    daily_loss_limit: Decimal = Field(default=Decimal('1000'), gt=0, le=1000)
+    max_positions: int = Field(default=4, gt=0, le=4)
+    max_spread: Decimal = Field(default=Decimal('0.20'), gt=0, le=1)
+    max_quote_age: int = Field(default=30, gt=0, le=300)
+    database_url: str = 'sqlite+aiosqlite:///./trading.db'
+    active_broker: Literal['paper', 'webull', 'schwab'] = 'paper'
+    webull_paper_trading: bool = True
+    live_trading_enabled: bool = False
+    api_token: SecretStr = SecretStr('')
+    openai_api_key: SecretStr = SecretStr('')
+    webull_app_key: SecretStr = SecretStr('')
+    webull_app_secret: SecretStr = SecretStr('')
+    webull_account_id: str = ''
+    schwab_app_key: SecretStr = SecretStr('')
+    schwab_app_secret: SecretStr = SecretStr('')
+    schwab_account_hash: str = ''
+    schwab_access_token: SecretStr = SecretStr('')
+    schwab_refresh_token: SecretStr = SecretStr('')
+    schwab_redirect_uri: str = 'https://127.0.0.1/callback'
+    discord_log_webhook_url: SecretStr = SecretStr('')
