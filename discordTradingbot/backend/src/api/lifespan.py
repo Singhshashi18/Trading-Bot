@@ -68,6 +68,11 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
         tasks = []
         if background:
             tasks = [asyncio.create_task(consume()), asyncio.create_task(monitor()), asyncio.create_task(Reconciler(manager).run())]
+            bot_token = settings.discord_bot_token.get_secret_value()
+            if bot_token:
+                from src.listeners.discord_bot_listener import DiscordBotListener
+                listener = DiscordBotListener(bot_token, settings.discord_alert_channel_id, app.state.ingestion)
+                tasks.append(asyncio.create_task(listener.run()))
         try:
             yield
         finally:
@@ -83,4 +88,3 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
             await database.close()
 
     return lifespan
-

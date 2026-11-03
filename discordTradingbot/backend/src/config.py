@@ -31,3 +31,5 @@ class Settings(BaseSettings):
     discord_log_webhook_url: SecretStr = SecretStr('')
     webull_access_token: SecretStr = SecretStr('')
     webull_signature_algorithm: Literal['HMAC-SHA256', 'HMAC-SHA1'] = 'HMAC-SHA256'
+    discord_bot_token: SecretStr = SecretStr('')
+    discord_alert_channel_id: str = ''
