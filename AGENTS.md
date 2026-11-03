@@ -25,3 +25,4 @@ Single-context domain architecture documented in [GLOSSARY.md](file:///home/lap-
 - `discordTradingbot/`
   - `backend/`: Discord bot service, trading APIs, order execution engine, database
   - `frontend/`: Web dashboard, analytics, configuration UI
+

@@ -9,3 +9,4 @@ This project follows a single-context domain architecture for the Discord Tradin
 - `docs/API_KEYS_AND_CONFIG.md` defines environment variables, required exchange APIs, Discord bot tokens, and webhooks.
 - `docs/PROJECT_PLAN.md` maintains the complete milestone-based roadmap.
 - `docs/tickets/` contains granular implementation tickets following the Matt Pocock skill format.
+

@@ -12,3 +12,4 @@ Issues and tickets for this project are tracked locally in `docs/tickets/`.
   - **Acceptance criteria** (verifiable checklists)
 - The overarching plan is maintained in `docs/PROJECT_PLAN.md`.
 - Required API keys and configuration settings are tracked in `docs/API_KEYS_AND_CONFIG.md`.
+
