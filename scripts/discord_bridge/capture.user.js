@@ -9,6 +9,8 @@
   'use strict';
   // Set the ONE source channel ID before enabling capture.
   const CHANNEL_ID = 'REPLACE_WITH_CHANNEL_ID';
+  const apiToken = window.prompt('Local trading API token (kept in this tab only)');
+  if (!apiToken) return;
   const seen = new Set();
   let initialized = false;
   let activeChannel = '';
@@ -40,7 +42,7 @@
       const payload = {source: 'discord', channel_id: channel, author,
         raw_text: content.textContent.trim(), timestamp};
       GM_xmlhttpRequest({method: 'POST', url: 'http://127.0.0.1:8000/api/ingest/alert',
-        headers: {'Content-Type': 'application/json'}, data: JSON.stringify(payload),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiToken}, data: JSON.stringify(payload),
         timeout: 5000, onload: r => {
           if (![202, 409].includes(r.status)) console.error('Alert bridge delivery failed', r.status);
         }, onerror: () => console.error('Alert bridge backend unavailable'),

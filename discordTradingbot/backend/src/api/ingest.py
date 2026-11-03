@@ -70,7 +70,7 @@ def create_app(ingestion=None):
     app = FastAPI(title='Discord Alert Ingestion')
     app.state.ingestion = ingestion if ingestion is not None else IngestionQueue()
     app.add_middleware(CORSMiddleware, allow_origins=['https://discord.com'],
-                       allow_methods=['POST'], allow_headers=['Content-Type'])
+                       allow_methods=['POST'], allow_headers=['Content-Type', 'Authorization'])
 
     @app.post('/api/ingest/alert', status_code=202)
     def ingest(alert: Alert):

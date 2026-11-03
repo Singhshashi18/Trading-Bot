@@ -32,7 +32,6 @@ class Reconciler:
     async def run(self):
         while True:
             try:
-                await self.manager.monitor()
                 await self.once()
             except Exception:
                 self.manager.risk.state = BotState.RECONCILIATION_REQUIRED
