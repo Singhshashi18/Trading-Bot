@@ -1,0 +1,40 @@
+import asyncio
+from src.models.db_models import PositionRow
+from src.risk.risk_manager import BotState
+
+
+class Reconciler:
+    def __init__(self, manager, interval=15):
+        if not 15 <= interval <= 30:
+            raise ValueError('Reconciliation interval must be 15–30 seconds')
+        self.manager, self.interval = manager, interval
+
+    async def once(self):
+        manager = self.manager
+        async with manager._lock:
+            actual = {p.contract.key: p for p in await manager.broker.get_positions()}
+            drift = set(actual) != set(manager.positions) or any(
+                actual[key].quantity != manager.positions[key].quantity or actual[key].average_price != manager.positions[key].average_price
+                for key in set(actual) & set(manager.positions))
+            if drift:
+                # Adopt broker holdings, retain protective stops for matching contracts.
+                for key, position in actual.items():
+                    if key in manager.positions:
+                        position.stop_price = manager.positions[key].stop_price
+                        position.stage = manager.positions[key].stage
+                manager.positions = actual
+                manager.risk.state = BotState.RECONCILIATION_REQUIRED
+                async with manager.db.sessions.begin() as session:
+                    await manager.save_positions(session)
+                await manager.audit('RECONCILIATION_DRIFT', 'Broker holdings adopted; entries latched off')
+            return drift
+
+    async def run(self):
+        while True:
+            try:
+                await self.manager.monitor()
+                await self.once()
+            except Exception:
+                self.manager.risk.state = BotState.RECONCILIATION_REQUIRED
+                await self.manager.audit('RECONCILIATION_FAILED', 'Broker or database unavailable; entries blocked')
+            await asyncio.sleep(self.interval)
