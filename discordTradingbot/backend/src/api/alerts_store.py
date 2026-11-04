@@ -77,3 +77,4 @@ class AlertsStore:
 
 
 global_alerts_store = AlertsStore(maxsize=100)
+
