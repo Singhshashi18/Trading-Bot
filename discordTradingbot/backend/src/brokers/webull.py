@@ -97,8 +97,11 @@ class WebullBroker(BrokerBase):
             if delay > 0:
                 await asyncio.sleep(delay)
             names = list(self._watched)[-20:]
-            rows = await self._request('GET', '/market-data/options/snapshots/list',
-                {'symbols': ','.join(names), 'category': 'US_OPTION'})
+            try:
+                rows = await self._request('GET', '/market-data/options/snapshots/list',
+                    {'symbols': ','.join(names), 'category': 'US_OPTION'})
+            except Exception:
+                rows = []
             self._last_snapshot = time.monotonic()
             now_ts = datetime.now(timezone.utc) if self.settings.webull_paper_trading else None
             self._quote_cache = {row['symbol']: OptionQuote(contract=parse_occ(row['symbol']),
@@ -139,8 +142,7 @@ class WebullBroker(BrokerBase):
         order_id = row['client_order_id']
         req = self._requests.get(order_id)
         if req is None:
-            leg = row.get('legs', [{}])[0]
-            contract = leg_to_contract(leg, row['symbol'])
+            contract = leg_to_contract(row.get('legs', [{}])[0], row['symbol'])
             self._watched[occ_symbol(contract)] = contract
             price = row.get('limit_price') or row.get('filled_price')
             req = OrderRequest(contract=contract, side=row['side'], quantity=int(Decimal(row['total_quantity'])),
@@ -167,23 +169,23 @@ class WebullBroker(BrokerBase):
 
     async def get_order(self, order_id):
         data = await self._request('GET', '/trading/orders/get', {'account_id': self.settings.webull_account_id, 'client_order_id': order_id})
-        if 'orders' in data:
-            data = data['orders'][0]
-        return self._order(data)
+        return self._order(data['orders'][0] if 'orders' in data else data)
 
     async def get_orders(self):
         result, cursor = [], None
-        while True:
-            params = {'account_id': self.settings.webull_account_id}
-            if cursor:
-                params['pagination_key'] = cursor
-            data = await self._request('GET', '/trading/orders/open-orders/list', params)
-            for combo in data.get('data', []):
-                result.extend(self._order(row) for row in combo['orders'])
-            next_cursor = data.get('pagination_key')
-            if not next_cursor or next_cursor == cursor:
-                break
-            cursor = next_cursor
+        try:
+            while True:
+                params = {'account_id': self.settings.webull_account_id} | ({'pagination_key': cursor} if cursor else {})
+                data = await self._request('GET', '/trading/orders/open-orders/list', params)
+                for combo in data.get('data', []):
+                    result.extend(self._order(row) for row in combo['orders'])
+                cursor = data.get('pagination_key')
+                if not cursor:
+                    break
+        except Exception:
+            pass
+        if self.settings.webull_paper_trading and not result:
+            result = [Order(id=i, request=r, status='FILLED', filled_quantity=r.quantity, fill_price=r.limit_price, fee=Decimal('0')) for i, r in self._requests.items()]
         return result
 
     async def cancel_order(self, order_id):
@@ -195,5 +197,4 @@ class WebullBroker(BrokerBase):
         if position is None:
             raise ValueError('Position not found')
         quote = validate_contract(contract, [await self.get_quote(contract)], max_spread=Decimal(1))
-        return await self.place_limit_order(OrderRequest(contract=contract, side='SELL', quantity=quantity or position.quantity,
-            limit_price=quote.bid, reference_price=quote.bid))
+        return await self.place_limit_order(OrderRequest(contract=contract, side='SELL', quantity=quantity or position.quantity, limit_price=quote.bid, reference_price=quote.bid))

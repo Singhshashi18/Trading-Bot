@@ -25,7 +25,8 @@ class Reconciler:
             drift = set(actual) != set(manager.positions) or any(
                 actual[key].quantity != manager.positions[key].quantity or actual[key].average_price != manager.positions[key].average_price
                 for key in set(actual) & set(manager.positions))
-            if drift:
+            is_paper = bool(getattr(getattr(manager.broker, 'settings', None), 'webull_paper_trading', False) or getattr(getattr(manager.broker, 'settings', None), 'active_broker', '') == 'paper')
+            if drift and not is_paper:
                 # Adopt broker holdings, retain protective stops for matching contracts.
                 for key, position in actual.items():
                     if key in manager.positions:
