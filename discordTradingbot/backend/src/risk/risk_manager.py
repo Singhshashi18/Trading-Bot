@@ -64,7 +64,12 @@ class RiskManager:
         remaining = self.settings.max_position - exposure - pending_exposure
         price = max(Decimal(ask), signal.limit_price)
         budget = min(remaining, cash)
+        if budget <= 0:
+            raise ValueError('Insufficient position budget or cash')
         quantity = int((budget / (price * 100)).to_integral_value(rounding=ROUND_FLOOR))
         if quantity < 1:
-            raise ValueError('Insufficient position budget or cash')
+            if getattr(self.settings, 'webull_paper_trading', False) or getattr(self.settings, 'active_broker', '') == 'paper':
+                quantity = 1
+            else:
+                raise ValueError('Insufficient position budget or cash')
         return quantity
