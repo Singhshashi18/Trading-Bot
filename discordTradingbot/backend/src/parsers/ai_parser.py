@@ -34,18 +34,23 @@ class HybridParser:
                 'Set actionable false for commentary, conditional/negated/historical, ambiguous '
                 'or multiple-contract messages. Never invent missing contract or price. '
                 'Expiry must be ISO date; missing fields null. Followups may omit contract '
-                'but must be unambiguous directives.'}, {'role': 'user', 'content': text}])
+                'but must be unambiguous directives with symbol.'}, {'role': 'user', 'content': text}])
         result = response.choices[0].message.parsed
         if result is None or not result.actionable:
             return None
         try:
             contract = None
             if all(value is not None for value in (result.symbol, result.strike, result.expiry, result.contract_type)):
-                contract = Contract(symbol=result.symbol, strike=result.strike, expiry=result.expiry, contract_type=result.contract_type)
-            if result.action not in ('ENTRY', 'RELOAD') and contract is None:
+                contract = Contract(symbol=result.symbol.upper(), strike=result.strike, expiry=result.expiry, contract_type=result.contract_type)
+            if result.action in ('ENTRY', 'RELOAD') and contract is None:
                 return None
-            return TradeSignal(action=result.action, contract=contract,
+            return TradeSignal(
+                action=result.action,
+                contract=contract,
+                symbol=result.symbol.upper() if result.symbol else None,
                 limit_price=Decimal(result.limit_price) if result.limit_price else None,
-                raw_text=text, timestamp=now)
+                raw_text=text,
+                timestamp=now,
+            )
         except (ValueError, TypeError):
             return None

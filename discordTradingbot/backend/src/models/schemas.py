@@ -34,6 +34,7 @@ class TradeSignal(BaseModel):
     model_config = ConfigDict(extra='forbid')
     action: SignalAction
     contract: Contract | None = None
+    symbol: str | None = None
     limit_price: Decimal | None = Field(default=None, gt=0)
     raw_text: str = ''
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

@@ -7,8 +7,6 @@ import {
   TerminalIcon,
   ZapIcon,
   ShieldIcon,
-  RadioIcon,
-  KeyIcon,
   SlidersIcon,
   LockIcon,
 } from '../Icons';
@@ -17,11 +15,8 @@ const navItems = [
   { href: '/', label: 'Cockpit', icon: ActivityIcon },
   { href: '/alerts', label: 'Discord Alerts', icon: TerminalIcon },
   { href: '/positions', label: 'Positions', icon: ZapIcon },
-  { href: '/orders', label: 'Orders', icon: LockIcon },
-  { href: '/history', label: 'Trade History', icon: RadioIcon },
+  { href: '/history', label: 'Trades & Orders', icon: LockIcon },
   { href: '/risk', label: 'Risk and limits', icon: ShieldIcon },
-  { href: '/sources', label: 'Alert sources', icon: RadioIcon },
-  { href: '/api-keys', label: 'API keys & secrets', icon: KeyIcon },
   { href: '/settings', label: 'Settings', icon: SlidersIcon },
 ];
 

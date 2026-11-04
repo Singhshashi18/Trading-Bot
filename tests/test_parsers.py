@@ -75,3 +75,29 @@ def test_incomplete_or_conflicting_followup_never_targets_unrelated_position(tex
 @pytest.mark.parametrize('text', ['all out qqq', 'trim spy', 'All out QqQ'])
 def test_case_does_not_bypass_followup_identity_checks(text):
     assert parse_regex(text, NOW) is None
+
+
+def test_honeydrip_real_discord_inline_entry():
+    text = '@Unraveller (Admin) 🔮 in GOOGL 11/6 280C @ 3.30 @everyone'
+    signal = parse_regex(text, NOW)
+    assert signal is not None
+    assert signal.action == 'ENTRY'
+    assert signal.contract.symbol == 'GOOGL'
+    assert signal.contract.strike == Decimal('280')
+    assert signal.contract.contract_type == 'CALL'
+    assert signal.limit_price == Decimal('3.30')
+
+
+@pytest.mark.asyncio
+async def test_ai_fallback_parses_unstructured_followups():
+    class Completions:
+        async def parse(self, **kwargs):
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(parsed=Extraction(
+                actionable=True, action='ALL_OUT', symbol='NVDA', strike=None, expiry=None, contract_type=None, limit_price=None
+            )))])
+    client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+    result = await HybridParser(client).parse('@Unraveller (Admin) 🔮 all out of NVDA @everyone', NOW)
+    assert result is not None
+    assert result.action == 'ALL_OUT'
+    assert result.symbol == 'NVDA'
+    assert result.contract is None
