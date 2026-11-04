@@ -2,7 +2,7 @@ import asyncio
 import hashlib
 import json
 from contextlib import asynccontextmanager, suppress
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from queue import Empty
 from sqlalchemy import select
@@ -63,9 +63,8 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
         async with database.sessions() as session:
             config = await session.scalar(select(AuditLog).where(AuditLog.event == 'CONFIG_UPDATED').order_by(AuditLog.id.desc()).limit(1))
             last_stop = await session.scalar(select(AuditLog).where(AuditLog.event.in_([
-                'EMERGENCY_STOP', 'CIRCUIT_BREAKER_TRIGGERED', 'ORDER_UNCERTAIN',
-                'RECONCILIATION_DRIFT', 'MONITOR_FAILED', 'RECONCILIATION_FAILED', 'EXIT_FAILED'
-            ])).order_by(AuditLog.id.desc()).limit(1))
+                'EMERGENCY_STOP', 'CIRCUIT_BREAKER_TRIGGERED'
+            ])).where(AuditLog.created_at > datetime.now(timezone.utc) - timedelta(minutes=15)).order_by(AuditLog.id.desc()).limit(1))
             trades = (await session.scalars(select(TradeRow))).all()
         if config:
             for key, value in risk_update_model.model_validate_json(config.detail).model_dump().items():

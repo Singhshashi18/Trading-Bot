@@ -26,9 +26,26 @@ interface RawAlert {
   author?: string;
 }
 
+const formatLocalTime = (isoString?: string, fallback?: string): string => {
+  if (isoString) {
+    try {
+      const d = new Date(isoString);
+      if (!isNaN(d.getTime())) {
+        const localTime = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+        const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
+        if (diffSec < 60 && diffSec >= -5) return `Just now · ${localTime}`;
+        const diffMin = Math.floor(diffSec / 60);
+        if (diffMin < 60) return `${diffMin}m ago · ${localTime}`;
+        return `Today ${localTime}`;
+      }
+    } catch {}
+  }
+  return fallback || 'Just now';
+};
+
 const mapAlert = (a: RawAlert): AlertItem => ({
   id: a.id,
-  time: a.time || (a.timestamp ? 'Live ' + new Date(a.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'),
+  time: formatLocalTime(a.timestamp, a.time),
   rawText: a.raw_text || a.rawText || '',
   understoodAs: a.understood_as || a.understoodAs || 'Pending analysis',
   note: a.note || 'Discord alert',
