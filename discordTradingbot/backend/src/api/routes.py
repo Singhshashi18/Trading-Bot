@@ -101,6 +101,20 @@ def create_app(settings=None, broker=None, database=None, background=True):
         return [{'id': row.id, 'contract_key': row.contract_key, 'side': row.side, 'quantity': row.quantity,
             'price': str(row.price), 'pnl': str(row.pnl), 'fee': str(row.fee), 'created_at': row.created_at.isoformat()} for row in rows]
 
+    @app.get('/api/orders')
+    async def get_orders():
+        orders = await broker.get_orders()
+        return [{'id': o.id, 'time': '09:41',
+            'contract': f"{o.request.contract.symbol} {o.request.contract.strike}{'C' if str(o.request.contract.contract_type).upper().endswith('CALL') else 'P'} {o.request.contract.expiry.strftime('%m/%d')}",
+            'side': 'Buy' if o.request.side.upper() == 'BUY' else 'Sell',
+            'type': 'Limit' if o.request.limit_price else 'Stop',
+            'quantity': o.request.quantity, 'price': str(o.fill_price or o.request.limit_price),
+            'status': o.status.capitalize()} for o in orders]
+
+    @app.get('/api/history')
+    async def history(limit: int = 100):
+        return await trades(limit)
+
     @app.get('/api/events')
     async def events():
         return bus.history

@@ -66,13 +66,53 @@ export default function CockpitPage() {
         statusChip={paused ? 'Paused · Manual' : 'Connected · Paper'}
         actions={
           <div className="flex items-center gap-3">
-            <button onClick={togglePause} className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#4A4743] text-[#FAF9F5] hover:bg-[#262523]">{paused ? 'Resume entries' : 'Pause entries'}</button>
+            <button
+              onClick={togglePause}
+              className={`flex items-center gap-2.5 px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
+                !paused
+                  ? 'bg-[#86C79A]/20 text-[#86C79A] border border-[#86C79A]/50 hover:bg-[#86C79A]/30'
+                  : 'bg-[#EE8A7B]/20 text-[#EE8A7B] border border-[#EE8A7B]/50 hover:bg-[#EE8A7B]/30'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${!paused ? 'bg-[#86C79A] animate-pulse' : 'bg-[#EE8A7B]'}`} />
+              <span>{!paused ? 'AUTOMATION: ON' : 'AUTOMATION: OFF'}</span>
+            </button>
             <button onClick={() => setEmergencyModal(true)} className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#3A2220] border border-[#8A4A41] text-[#F4A99C] hover:bg-[#4D2926]">Emergency stop</button>
           </div>
         }
       />
 
       {toast && <div className="p-3.5 rounded-xl border border-[#86C79A] bg-[#243A2C] text-[#9AD6AC] text-xs font-semibold shadow-md">✓ {toast}</div>}
+
+      <div className={`p-4 rounded-2xl border transition-all flex flex-wrap items-center justify-between gap-4 ${
+        !paused ? 'bg-[#1D2B22]/70 border-[#86C79A]/40' : 'bg-[#2B1D1D]/70 border-[#EE8A7B]/40'
+      }`}>
+        <div className="flex items-center gap-3">
+          <div className={`w-3.5 h-3.5 rounded-full shrink-0 ${!paused ? 'bg-[#86C79A] animate-pulse shadow-[0_0_10px_#86C79A]' : 'bg-[#EE8A7B]'}`} />
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-[#FAF9F5]">Autonomous Trading Master Control</h2>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${!paused ? 'bg-[#86C79A]/20 text-[#86C79A]' : 'bg-[#EE8A7B]/20 text-[#EE8A7B]'}`}>
+                {!paused ? 'RUNNING AUTOMATICALLY' : 'PAUSED (MANUAL ONLY)'}
+              </span>
+            </div>
+            <p className="text-xs text-[#B5B2A7] mt-0.5">
+              {!paused ? 'Scraping #trading20 every ~15s → OpenAI reading → Risk checks → Webull execution.' : 'Bot is paused. Discord messages are read but NO broker orders will be placed.'}
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={togglePause}
+          className={`flex items-center gap-3 px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-md ${
+            !paused ? 'bg-[#86C79A] text-[#122016] hover:bg-[#9AD6AC]' : 'bg-[#3B3936] text-[#FAF9F5] hover:bg-[#4A4743]'
+          }`}
+        >
+          <span>{!paused ? 'PAUSE BOT' : 'START BOT'}</span>
+          <div className={`w-8 h-4 rounded-full p-0.5 flex items-center ${!paused ? 'bg-[#183522] justify-end' : 'bg-[#181716] justify-start'}`}>
+            <div className="w-3 h-3 rounded-full bg-white shadow-sm" />
+          </div>
+        </button>
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard label="Account equity" value={equity} progressPercent={80} note={`Cash available ${balance}`} />

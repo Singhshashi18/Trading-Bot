@@ -19,12 +19,14 @@ class CLIExporterListener:
         ingestion,
         cli_path: str = './tools/DiscordChatExporter/DiscordChatExporter.Cli',
         interval_seconds: int = 15,
+        allow_bots: bool = False,
     ):
         self.token = token.strip()
         self.channel_id = str(channel_id).strip()
         self.ingestion = ingestion
         self.cli_path = cli_path
         self.interval = max(interval_seconds, 3)
+        self.allow_bots = allow_bots
         self.last_message_id = None
         self._running = False
 
@@ -66,7 +68,7 @@ class CLIExporterListener:
             msgs.sort(key=lambda m: int(m.get('id', 0)))
             for m in msgs:
                 msg_id = str(m.get('id', ''))
-                if m.get('author', {}).get('isBot'):
+                if m.get('author', {}).get('isBot') and not self.allow_bots:
                     continue
                 content = m.get('content', '').strip()
                 if not content:

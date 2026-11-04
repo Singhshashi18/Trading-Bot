@@ -9,13 +9,15 @@ import {
   ShieldIcon,
   SlidersIcon,
   LockIcon,
+  RadioIcon,
 } from '../Icons';
 
 const navItems = [
   { href: '/', label: 'Cockpit', icon: ActivityIcon },
   { href: '/alerts', label: 'Discord Alerts', icon: TerminalIcon },
   { href: '/positions', label: 'Positions', icon: ZapIcon },
-  { href: '/history', label: 'Trades & Orders', icon: LockIcon },
+  { href: '/orders', label: 'Orders', icon: LockIcon },
+  { href: '/history', label: 'History', icon: RadioIcon },
   { href: '/risk', label: 'Risk and limits', icon: ShieldIcon },
   { href: '/settings', label: 'Settings', icon: SlidersIcon },
 ];

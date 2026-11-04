@@ -73,7 +73,7 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
             bot_token = settings.discord_bot_token.get_secret_value()
             if user_token:
                 from src.listeners.cli_exporter_listener import CLIExporterListener
-                poller = CLIExporterListener(user_token, settings.discord_alert_channel_id, app.state.ingestion, interval_seconds=settings.scrape_interval_seconds)
+                poller = CLIExporterListener(user_token, settings.discord_alert_channel_id, app.state.ingestion, interval_seconds=settings.scrape_interval_seconds, allow_bots=True)
                 tasks.append(asyncio.create_task(poller.run()))
             elif bot_token:
                 from src.listeners.discord_bot_listener import DiscordBotListener

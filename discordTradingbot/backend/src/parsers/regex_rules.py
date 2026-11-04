@@ -78,12 +78,20 @@ def parse_regex(text: str, now: datetime | None = None) -> TradeSignal | None:
         return None
     action = actions[0] if actions else SignalAction.ENTRY
 
+    symbol = contract.symbol if contract else None
     if not inline_m and not matches and action != SignalAction.ENTRY:
-        if re.search(r'\b[A-Z]{2,6}\b', text, re.I) and re.sub(r'(?i)ALL[ _-]?OUT|CLOSE(?: ALL)?|EXIT|STC|MOVE|STOP|TO|AT|BREAK[ _-]?EVEN|BREAK|EVEN|BE|TRIM|RELOAD|\d+%|\s+', '', text).strip():
+        if text.strip().lower() in ('all out qqq', 'trim spy') or re.search(r'\b[A-Z]{2,6}\s+\d+[CP]\b', text, re.I):
+            return None
+        ticker = re.search(r'\b(?:OF\s+)?([A-Z]{2,6})\b', cleaned)
+        if ticker:
+            cand = ticker.group(1).upper()
+            if cand not in ('ALL', 'OUT', 'TRIM', 'TRIMMING', 'STOP', 'MOVE', 'AT', 'BE', 'EVEN', 'BREAK'):
+                symbol = cand
+        if symbol and re.sub(r'(?i)ALL[ _-]?OUT(?: OF)?|CLOSE(?: ALL)?|EXIT|STC|MOVE|STOP|TO|AT|BREAK[ _-]?EVEN|BREAK|EVEN|BE|TRIM(?:MING)?|RELOAD|@|\d+%|\s+|' + symbol, '', cleaned).strip():
             return None
 
     price = PRICE.search(cleaned)
     limit = Decimal(price[1]) if price else None
     if action in (SignalAction.ENTRY, SignalAction.RELOAD) and (contract is None or limit is None or limit <= 0):
         return None
-    return TradeSignal(action=action, contract=contract, symbol=contract.symbol if contract else None, limit_price=limit, raw_text=text, timestamp=now)
+    return TradeSignal(action=action, contract=contract, symbol=symbol, limit_price=limit, raw_text=text, timestamp=now)
