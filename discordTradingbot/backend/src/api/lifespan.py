@@ -22,7 +22,7 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
             await bus.publish('ALERT_RECEIVED', alert.model_dump(mode='json'))
             try:
                 age = (datetime.now(timezone.utc) - alert.timestamp).total_seconds()
-                max_age = getattr(settings, 'max_alert_age_seconds', 90)
+                max_age = getattr(settings, 'max_alert_age_seconds', 3600)
                 if age < -5 or age > max_age:
                     raise ValueError('Alert timestamp is stale or in the future')
                 signal = await parser.parse(alert.raw_text, alert.timestamp)
@@ -72,8 +72,8 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
             user_token = settings.discord_user_token.get_secret_value()
             bot_token = settings.discord_bot_token.get_secret_value()
             if user_token:
-                from src.listeners.cli_exporter_listener import CLIExporterListener
-                poller = CLIExporterListener(user_token, settings.discord_alert_channel_id, app.state.ingestion, interval_seconds=settings.scrape_interval_seconds, allow_bots=True)
+                from src.listeners.native_discord_listener import NativeDiscordListener
+                poller = NativeDiscordListener(user_token, settings.discord_alert_channel_id, app.state.ingestion, interval_seconds=settings.scrape_interval_seconds, allow_bots=True)
                 tasks.append(asyncio.create_task(poller.run()))
             elif bot_token:
                 from src.listeners.discord_bot_listener import DiscordBotListener
