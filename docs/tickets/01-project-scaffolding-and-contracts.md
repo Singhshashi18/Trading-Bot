@@ -7,7 +7,7 @@ Establish the core foundational architecture of both `discordTradingbot/backend`
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ## Technical Specifications
 
@@ -75,9 +75,9 @@ discordTradingbot/
 - TypeScript domain types mirroring Pydantic schemas (`types/trading.ts`).
 
 ## Acceptance Criteria
-- [ ] `requirements.txt` includes: `fastapi`, `uvicorn`, `discord.py`, `openai`, `pydantic-settings`, `sqlalchemy`, `aiosqlite`, `pytest`, `pytest-asyncio`.
-- [ ] Pydantic schemas validate correctly with strict typing and serialization tests.
-- [ ] SQLite database initializes automatically with all required tables on startup.
-- [ ] Configuration loader validates `.env` values and supplies Deshann's initial defaults ($25k balance, $5k max trade, 15% stop loss, $1k loss limit).
-- [ ] Frontend scaffold initializes cleanly with design tokens matching `docs/DESIGN_SYSTEM.md`.
-- [ ] `pytest tests/test_scaffold.py` passes with 100% green status.
+- [x] `requirements.txt` includes: `fastapi`, `uvicorn`, `discord.py`, `openai`, `pydantic-settings`, `sqlalchemy`, `aiosqlite`, `pytest`, `pytest-asyncio`.
+- [x] Pydantic schemas validate correctly with strict typing and serialization tests.
+- [x] SQLite database initializes automatically with all required tables on startup.
+- [x] Configuration loader validates `.env` values and supplies Deshann's initial defaults ($25k balance, $5k max trade, 15% stop loss, $1k loss limit).
+- [x] Frontend scaffold initializes cleanly with design tokens matching `docs/DESIGN_SYSTEM.md`.
+- [x] `pytest tests/test_scaffold.py` passes with 100% green status.

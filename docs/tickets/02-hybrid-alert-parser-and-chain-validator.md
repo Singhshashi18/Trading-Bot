@@ -5,7 +5,7 @@ A high-accuracy, low-latency hybrid alert parsing pipeline. High-speed regex rul
 
 **Blocked by:** 01-project-scaffolding-and-contracts
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ## Technical Specifications
 
@@ -47,9 +47,9 @@ Raw Message
   - Does bid/ask spread exceed maximum allowable threshold (e.g. spread > 20% of premium)?
 
 ## Acceptance Criteria
-- [ ] Regex rule engine handles standard alert syntaxes instantly without API latency.
-- [ ] OpenAI fallback correctly populates Pydantic `TradeSignal` using JSON schema enforcement.
-- [ ] Follow-up alerts properly extract action type, target percentage, and associated ticker.
-- [ ] Option chain validator flags non-existent contracts or illiquid spreads.
-- [ ] Comprehensive test suite in `tests/test_parsers.py` passes 100% on at least 25 synthetic and sample alert scenarios.
+- [x] Regex rule engine handles standard alert syntaxes instantly without API latency.
+- [x] OpenAI fallback correctly populates Pydantic `TradeSignal` using JSON schema enforcement.
+- [x] Follow-up alerts properly extract action type, target percentage, and associated ticker.
+- [x] Option chain validator flags non-existent contracts or illiquid spreads.
+- [x] Comprehensive test suite in `tests/test_parsers.py` passes 100% on at least 25 synthetic and sample alert scenarios.
 

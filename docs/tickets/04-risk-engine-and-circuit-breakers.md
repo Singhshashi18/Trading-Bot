@@ -5,7 +5,7 @@ The primary capital preservation layer enforcing Deshann's exact trading rules: 
 
 **Blocked by:** 01-project-scaffolding-and-contracts, 03-broker-adapter-interface-and-paper-broker
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ## Technical Specifications
 
@@ -38,10 +38,10 @@ def calculate_position_size(account_balance: float, option_ask_price: float, max
   - Rejects duplicate signal if identical position was entered within `DUPLICATE_COOLDOWN_SECONDS` (300s).
 
 ## Acceptance Criteria
-- [ ] Position sizer caps trade cost strictly at <= $5,000.
-- [ ] 15% stop-loss price calculated automatically for every order: `entry_price * 0.85`.
-- [ ] Staged profit targets calculated: `entry_price * 1.10` (Target 1) and `entry_price * 1.20` (Target 2).
-- [ ] Daily loss circuit breaker trips at -$1,000 and immediately rejects incoming orders.
-- [ ] 4-position ceiling prevents overleveraging.
-- [ ] Duplicate order prevention rejects repeated alerts.
-- [ ] Unit tests in `tests/test_risk_manager.py` test all boundary conditions.
+- [x] Position sizer caps trade cost strictly at <= $5,000.
+- [x] 15% stop-loss price calculated automatically for every order: `entry_price * 0.85`.
+- [x] Staged profit targets calculated: `entry_price * 1.10` (Target 1) and `entry_price * 1.20` (Target 2).
+- [x] Daily loss circuit breaker trips at -$1,000 and immediately rejects incoming orders.
+- [x] 4-position ceiling prevents overleveraging.
+- [x] Duplicate order prevention rejects repeated alerts.
+- [x] Unit tests in `tests/test_risk_manager.py` test all boundary conditions.

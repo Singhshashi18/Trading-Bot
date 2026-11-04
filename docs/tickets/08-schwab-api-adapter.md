@@ -5,7 +5,7 @@ Modular adapter implementing `BrokerBase` for the Charles Schwab Individual Trad
 
 **Blocked by:** 03-broker-adapter-interface-and-paper-broker, 06-order-execution-state-machine
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ## Technical Specifications
 
@@ -23,7 +23,7 @@ Modular adapter implementing `BrokerBase` for the Charles Schwab Individual Trad
 - Prepares order submission payload for options single-leg orders.
 
 ## Acceptance Criteria
-- [ ] `SchwabBroker` implements all abstract methods of `BrokerBase`.
-- [ ] Translates internal order representations into Schwab API payload format.
-- [ ] Swapping `ACTIVE_BROKER=schwab` in `.env` initializes the Schwab adapter cleanly.
-- [ ] Mocked unit tests verify schema mapping and request building.
+- [x] `SchwabBroker` implements all abstract methods of `BrokerBase`.
+- [x] Translates internal order representations into Schwab API payload format.
+- [x] Swapping `ACTIVE_BROKER=schwab` in `.env` initializes the Schwab adapter cleanly.
+- [x] Mocked unit tests verify schema mapping and request building.

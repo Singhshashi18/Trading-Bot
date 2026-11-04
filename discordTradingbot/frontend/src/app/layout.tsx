@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import './globals.css';
-import Sidebar from '../components/layout/Sidebar';
+import { AuthProvider } from '../context/AuthContext';
+import AppShell from '../components/layout/AppShell';
 
 export const metadata = {
   title: 'Alert Desk · Options Automation',
@@ -11,14 +12,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body className="bg-[#1F1E1D] text-[#FAF9F5] antialiased">
-        <div className="flex min-h-screen">
-          <Sidebar />
-          <div className="flex-1 min-w-0 overflow-y-auto">
-            <main className="max-w-[1280px] mx-auto p-6 sm:p-8 lg:p-10">
-              {children}
-            </main>
-          </div>
-        </div>
+        <AuthProvider>
+          <AppShell>{children}</AppShell>
+        </AuthProvider>
       </body>
     </html>
   );

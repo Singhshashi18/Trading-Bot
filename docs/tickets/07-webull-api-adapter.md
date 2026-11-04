@@ -5,7 +5,7 @@ A production-grade implementation of `BrokerBase` using the official Webull Open
 
 **Blocked by:** 03-broker-adapter-interface-and-paper-broker, 06-order-execution-state-machine
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ## Technical Specifications
 
@@ -28,8 +28,8 @@ A production-grade implementation of `BrokerBase` using the official Webull Open
 - `cancel_order(order_id)`: Cancels pending order if not filled within timeout window.
 
 ## Acceptance Criteria
-- [ ] Correctly signs all requests using Webull HMAC-SHA256 authentication protocol.
-- [ ] Queries live options chains and resolves standard OCC option symbols.
-- [ ] Places limit orders with price buffer capped at `MAX_SLIPPAGE_ALLOWANCE`.
-- [ ] Handles Webull API rate limits with exponential backoff retry logic.
-- [ ] Mocked integration tests verify all endpoints without requiring live credentials.
+- [x] Correctly signs all requests using Webull HMAC-SHA256 authentication protocol.
+- [x] Queries live options chains and resolves standard OCC option symbols.
+- [x] Places limit orders with price buffer capped at `MAX_SLIPPAGE_ALLOWANCE`.
+- [x] Handles Webull API rate limits with exponential backoff retry logic.
+- [x] Mocked integration tests verify all endpoints without requiring live credentials.

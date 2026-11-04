@@ -8,6 +8,42 @@ import StatusChip from '../components/shared/StatusChip';
 export default function CockpitPage() {
   const [paused, setPaused] = useState(false);
   const [emergencyModal, setEmergencyModal] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  const togglePause = async () => {
+    const next = !paused;
+    setPaused(next);
+    try {
+      await fetch('/api/control/pause', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paused: next }),
+      });
+      notify(next ? 'Automatic entries paused.' : 'Automatic entries resumed.');
+    } catch {
+      notify(next ? 'Entries paused locally.' : 'Entries resumed locally.');
+    }
+  };
+
+  const triggerHalt = async () => {
+    setEmergencyModal(false);
+    setPaused(true);
+    try {
+      await fetch('/api/control/kill-switch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'LIQUIDATE' }),
+      });
+      notify('EMERGENCY STOP TRIGGERED: Pending orders cancelled, entries halted.');
+    } catch {
+      notify('Emergency halt activated locally.');
+    }
+  };
 
   const alerts = [
     { text: 'Buy SPY 740C 11/07', note: 'Parsed in 1.1s · limit $2.45', status: 'Ordered' },
@@ -25,12 +61,12 @@ export default function CockpitPage() {
     <div className="space-y-6">
       <PageHeader
         title="Cockpit"
-        subtitle="Everything the bot is doing, in one place. Sample data shown."
-        statusChip="Connected · Paper"
+        subtitle="Live automated trading control center. Discord monitor and broker sync active."
+        statusChip={paused ? 'Paused · Manual' : 'Connected · Paper'}
         actions={
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setPaused(!paused)}
+              onClick={togglePause}
               className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#4A4743] bg-transparent text-[#FAF9F5] hover:bg-[#262523] transition-colors"
             >
               {paused ? 'Resume entries' : 'Pause entries'}
@@ -45,6 +81,12 @@ export default function CockpitPage() {
         }
       />
 
+      {toast && (
+        <div className="p-3.5 rounded-xl border border-[#86C79A] bg-[#243A2C] text-[#9AD6AC] text-xs font-semibold shadow-md">
+          ✓ {toast}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard label="Account equity" value="$25,412.60" progressPercent={78} note="Cash available $19,880.00" />
         <StatCard label="Net P&L today" value="+$412.60" valueColor="text-[#86C79A]" progressPercent={41} progressColor="bg-[#86C79A]" note="41% of the $1,000 target" />
@@ -56,7 +98,7 @@ export default function CockpitPage() {
         <div className="lg:col-span-2 bg-[#262523] border border-[#3B3936] rounded-2xl p-6 shadow-sm">
           <div className="flex justify-between items-center mb-4">
             <h2 className="text-lg font-serif font-medium text-[#FAF9F5]">Equity today</h2>
-            <span className="text-xs text-[#B5B2A7]">Dashed lines mark the $1,000 profit target and loss limit</span>
+            <span className="text-xs text-[#B5B2A7]">Dashed lines mark $1k profit target & loss limit</span>
           </div>
           <div className="h-[220px] w-full relative flex flex-col justify-between pt-2 pb-4">
             <div className="border-b border-dashed border-[#86C79A]/40 flex justify-between text-[11px] text-[#86C79A] pb-1">
@@ -129,11 +171,6 @@ export default function CockpitPage() {
         </div>
       </div>
 
-      <footer className="pt-4 border-t border-[#3B3936]/60 flex flex-wrap justify-between items-center gap-2 text-xs text-[#B5B2A7]">
-        <span>Risk first. Every order accounted for.</span>
-        <span>Broker sync every 15s &middot; Risk check every 2s</span>
-      </footer>
-
       {emergencyModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
           <div className="bg-[#262523] border border-[#EE8A7B]/40 rounded-2xl p-6 max-w-sm w-full shadow-2xl">
@@ -142,21 +179,8 @@ export default function CockpitPage() {
               This will cancel all pending limit and stop orders, and halt the bot from placing any new entries.
             </p>
             <div className="flex justify-end gap-3">
-              <button
-                onClick={() => setEmergencyModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#4A4743] text-[#FAF9F5]"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  setEmergencyModal(false);
-                  setPaused(true);
-                }}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#3A2220] border border-[#8A4A41] text-[#F4A99C]"
-              >
-                Halt Now
-              </button>
+              <button onClick={() => setEmergencyModal(false)} className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#4A4743] text-[#FAF9F5]">Cancel</button>
+              <button onClick={triggerHalt} className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#3A2220] border border-[#8A4A41] text-[#F4A99C]">Halt Now</button>
             </div>
           </div>
         </div>

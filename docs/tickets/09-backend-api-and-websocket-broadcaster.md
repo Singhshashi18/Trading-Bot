@@ -5,7 +5,7 @@ A high-performance FastAPI server exposing secure REST control endpoints and a l
 
 **Blocked by:** 01-project-scaffolding-and-contracts, 06-order-execution-state-machine
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ## Technical Specifications
 
@@ -27,8 +27,8 @@ A high-performance FastAPI server exposing secure REST control endpoints and a l
   - `CIRCUIT_BREAKER_TRIGGERED`: Halt warning and daily loss total.
 
 ## Acceptance Criteria
-- [ ] FastAPI app launches with CORS configuration and OpenAPI `/docs`.
-- [ ] Endpoints validate inputs with Pydantic and return strict JSON models.
-- [ ] WebSocket client can connect and receive live event broadcasts.
-- [ ] Control endpoints (Pause, Emergency Kill Switch) execute immediately with safety checks.
-- [ ] Pytest API client tests in `tests/test_api.py` verify all endpoints.
+- [x] FastAPI app launches with CORS configuration and OpenAPI `/docs`.
+- [x] Endpoints validate inputs with Pydantic and return strict JSON models.
+- [x] WebSocket client can connect and receive live event broadcasts.
+- [x] Control endpoints (Pause, Emergency Kill Switch) execute immediately with safety checks.
+- [x] Pytest API client tests in `tests/test_api.py` verify all endpoints.
