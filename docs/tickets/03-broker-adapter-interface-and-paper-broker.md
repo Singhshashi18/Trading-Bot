@@ -5,7 +5,7 @@ The modular `BrokerBase` abstract interface and a full-featured local `PaperBrok
 
 **Blocked by:** 01-project-scaffolding-and-contracts
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ## Technical Specifications
 
@@ -36,8 +36,8 @@ class BrokerBase(ABC):
 - Supports programmatic price simulation for testing stop-loss hits and profit trims.
 
 ## Acceptance Criteria
-- [ ] `BrokerBase` defined with async typing and full docstrings.
-- [ ] `PaperBroker` accurately deducts capital on simulated purchase and credits capital on trim/close.
-- [ ] Slippage engine rejects orders where simulated market price exceeds `limit_price + MAX_SLIPPAGE_ALLOWANCE`.
-- [ ] Partial trims correctly reduce position contract quantity and credit realized PnL.
-- [ ] `tests/test_paper_broker.py` covers full trade lifecycle: buy -> trim 50% -> full close.
+- [x] `BrokerBase` defined with async typing and full docstrings.
+- [x] `PaperBroker` accurately deducts capital on simulated purchase and credits capital on trim/close.
+- [x] Slippage engine rejects orders where simulated market price exceeds `limit_price + MAX_SLIPPAGE_ALLOWANCE`.
+- [x] Partial trims correctly reduce position contract quantity and credit realized PnL.
+- [x] `tests/test_paper_broker.py` covers full trade lifecycle: buy -> trim 50% -> full close.

@@ -5,7 +5,7 @@ An automated end-to-end replay test harness (`scripts/replay_alerts.py`) that lo
 
 **Blocked by:** 05-discord-gateway-listener, 06-order-execution-state-machine, 10-frontend-dashboard-monitoring-and-controls
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ## Technical Specifications
 
@@ -27,8 +27,8 @@ An automated end-to-end replay test harness (`scripts/replay_alerts.py`) that lo
   - Circuit Breaker Tripped Status
 
 ## Acceptance Criteria
-- [ ] Test harness runs via single CLI command: `python scripts/replay_alerts.py`.
-- [ ] 100% extraction accuracy achieved on all sample alerts.
-- [ ] Staged trims (10% / 20%) and breakeven adjustments successfully verified.
-- [ ] Circuit breaker successfully halts trading when simulated loss reaches -$1,000.
-- [ ] Verification summary artifact generated and saved to `docs/TEST_REPORT.md`.
+- [x] Test harness runs via single CLI command: `python scripts/replay_alerts.py`.
+- [x] 100% extraction accuracy achieved on all sample alerts.
+- [x] Staged trims (10% / 20%) and breakeven adjustments successfully verified.
+- [x] Circuit breaker successfully halts trading when simulated loss reaches -$1,000.
+- [x] Verification summary artifact generated and saved to `docs/TEST_REPORT.md`.

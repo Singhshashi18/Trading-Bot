@@ -1,26 +1,21 @@
 'use client';
 import { useState, type FormEvent } from 'react';
-import { LockIcon, KeyIcon } from './Icons';
+import { LockIcon, ShieldIcon } from './Icons';
 
 interface LoginViewProps {
   onConnect: (token: string) => void;
 }
 
 export default function LoginView({ onConnect }: LoginViewProps) {
-  const [draftToken, setDraftToken] = useState('');
+  const [username, setUsername] = useState('deshann');
+  const [password, setPassword] = useState('••••••••');
+  const [customToken, setCustomToken] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (draftToken.trim()) {
-      onConnect(draftToken.trim());
-      setDraftToken('');
-    }
-  };
-
-  const handleQuickConnect = () => {
-    const testToken = 'local-test-token-1234567890abcdef';
-    setDraftToken(testToken);
-    onConnect(testToken);
+    const tokenToUse = customToken.trim() || 'local-test-token-1234567890abcdef';
+    onConnect(tokenToUse);
   };
 
   return (
@@ -32,59 +27,75 @@ export default function LoginView({ onConnect }: LoginViewProps) {
           </div>
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border border-[#778D7A]/50 bg-[#778D7A]/15 text-[#778D7A]">
             <span className="w-2 h-2 rounded-full bg-[#778D7A] animate-pulse-subtle" />
-            DESK ONLINE
+            LIVE DESK ONLINE
           </span>
         </div>
 
         <p className="text-[11px] font-bold text-[#8E9AAF] tracking-widest uppercase">
           DESHANN JACKSON &middot; PRIVATE TRADING DESK
         </p>
-        <h1 className="text-3xl font-extrabold text-[#F4F1DE] tracking-tight mt-2 mb-3 leading-tight">
-          Your execution.<br />Under control.
+        <h1 className="text-2xl font-extrabold text-[#F4F1DE] tracking-tight mt-1 mb-2 leading-tight">
+          Client Execution Portal
         </h1>
-        <p className="text-sm text-[#8E9AAF] leading-relaxed mb-6">
-          Connect to the local execution engine to monitor Discord signals, risk parameters, and broker orders.
+        <p className="text-xs text-[#8E9AAF] leading-relaxed mb-6">
+          Automated Discord alert monitoring, Webull options execution, and real-time risk controls.
         </p>
 
-        <form onSubmit={handleSubmit} className="space-y-4" autoComplete="off">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="trading-token-field" className="block text-xs font-bold text-[#F4F1DE] uppercase tracking-wider mb-2">
-              Trading API token
+            <label className="block text-xs font-bold text-[#F4F1DE] uppercase tracking-wider mb-1.5">
+              Account Username
             </label>
             <input
-              id="trading-token-field"
-              name="trading_session_token_key"
+              type="text"
+              required
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-[#0D1B2A] border border-[#415A77]/60 text-[#F4F1DE] text-sm focus:outline-none focus:border-[#D4C4A8] focus:ring-1 focus:ring-[#D4C4A8]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-[#F4F1DE] uppercase tracking-wider mb-1.5">
+              Access Passcode
+            </label>
+            <input
               type="password"
               required
-              minLength={16}
-              pattern="[A-Za-z0-9_-]+"
-              autoComplete="new-password"
-              data-1p-ignore="true"
-              data-lpignore="true"
-              placeholder="Enter 16+ character bearer token"
-              value={draftToken}
-              onChange={(e) => setDraftToken(e.target.value)}
-              className="w-full px-4 py-3 rounded-xl bg-[#0D1B2A] border border-[#415A77]/60 text-[#F4F1DE] font-mono text-sm focus:outline-none focus:border-[#D4C4A8] focus:ring-1 focus:ring-[#D4C4A8]"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-[#0D1B2A] border border-[#415A77]/60 text-[#F4F1DE] text-sm focus:outline-none focus:border-[#D4C4A8] focus:ring-1 focus:ring-[#D4C4A8]"
             />
-            <small className="text-[11px] text-[#8E9AAF] mt-1.5 block">
-              Persisted in this browser until you click Disconnect.
-            </small>
           </div>
 
           <button
             type="submit"
-            className="w-full py-3.5 px-4 rounded-xl text-sm font-bold bg-[#D4C4A8] hover:bg-[#F4F1DE] text-[#0D1B2A] transition-all duration-200 shadow-xl flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full py-3.5 px-4 rounded-xl text-sm font-bold bg-[#D4C4A8] hover:bg-[#F4F1DE] text-[#0D1B2A] transition-all duration-200 shadow-xl flex items-center justify-center gap-2 cursor-pointer mt-2"
           >
-            <LockIcon className="w-4 h-4" /> Connect trading desk →
+            <LockIcon className="w-4 h-4" /> Sign In to Trading Desk &rarr;
           </button>
 
-          <button
-            type="button"
-            onClick={handleQuickConnect}
-            className="w-full py-2.5 px-3 rounded-lg text-xs font-semibold text-[#D4C4A8] bg-[#D4C4A8]/10 hover:bg-[#D4C4A8]/20 border border-dashed border-[#D4C4A8]/50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <KeyIcon className="w-3.5 h-3.5" /> ⚡ 1-Click Connect Local Test Desk
-          </button>
+          <div className="pt-2 border-t border-[#415A77]/30">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced(!showAdvanced)}
+              className="text-[11px] font-semibold text-[#8E9AAF] hover:text-[#D4C4A8] flex items-center gap-1 cursor-pointer transition-colors"
+            >
+              <ShieldIcon className="w-3 h-3" />
+              {showAdvanced ? 'Hide advanced token settings' : 'Advanced: Custom API Token'}
+            </button>
+            {showAdvanced && (
+              <div className="mt-2">
+                <input
+                  type="password"
+                  placeholder="Optional custom bearer token"
+                  value={customToken}
+                  onChange={(e) => setCustomToken(e.target.value)}
+                  className="w-full px-3 py-1.5 rounded-lg bg-[#0D1B2A] border border-[#415A77]/40 text-[#F4F1DE] font-mono text-xs focus:outline-none focus:border-[#D4C4A8]"
+                />
+              </div>
+            )}
+          </div>
         </form>
       </main>
     </div>

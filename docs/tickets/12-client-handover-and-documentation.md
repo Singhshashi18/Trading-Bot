@@ -5,7 +5,7 @@ Comprehensive user documentation, environment configuration manuals, Docker/loca
 
 **Blocked by:** 11-alert-replay-and-paper-trading-verification
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ## Deliverables
 
@@ -29,6 +29,6 @@ Comprehensive user documentation, environment configuration manuals, Docker/loca
 - All secrets rotated for client handover.
 
 ## Acceptance Criteria
-- [ ] Clear, non-technical instructions written for Deshann to launch and operate the bot.
-- [ ] Docker / launch script tested and operational.
-- [ ] Handover checklist prepared for final Upwork milestone approval.
+- [x] Clear, non-technical instructions written for Deshann to launch and operate the bot.
+- [x] Docker / launch script tested and operational.
+- [x] Handover checklist prepared for final Upwork milestone approval.

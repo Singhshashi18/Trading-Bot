@@ -21,7 +21,7 @@ export default function WorkstationNav({
     { id: 'alerts' as const, label: `Alert Stream & Simulator (${eventsCount})`, icon: TerminalIcon },
     { id: 'trades' as const, label: `Executions (${tradesCount})`, icon: ZapIcon },
     { id: 'risk' as const, label: 'Risk & Broker Engine', icon: ShieldIcon },
-    { id: 'bridge' as const, label: 'Discord Bridge Hub', icon: RadioIcon },
+    { id: 'bridge' as const, label: 'Integrations & API Hub', icon: RadioIcon },
   ];
 
   return (

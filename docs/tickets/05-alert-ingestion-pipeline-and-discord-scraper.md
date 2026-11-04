@@ -9,7 +9,7 @@ The core system exposes an **Alert Ingestion API (`POST /api/ingest/alert`)** an
 
 **Blocked by:** 02-hybrid-alert-parser-and-chain-validator
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ---
 
@@ -82,9 +82,9 @@ Since Deshann cannot invite an official bot to the lead trader's server, the scr
 Outbound notifications (order placed, filled, trimmed, stopped out, or circuit breaker tripped) **DO NOT** need access to the private trading room. They are dispatched via a standard **Discord Webhook URL** (`DISCORD_LOG_WEBHOOK_URL`) directly into **Deshann's own private server/channel**.
 
 ## Acceptance Criteria
-- [ ] `POST /api/ingest/alert` endpoint implemented and verified with Pydantic validation.
-- [ ] Ingestion queue processes messages asynchronously without blocking API responses.
-- [ ] SHA-256 deduplication rejects repeated signals.
-- [ ] Dashboard includes a "Manual Signal Inject" card for instantaneous testing.
-- [ ] Standalone bridge script prototype created in `scripts/discord_bridge/` ready for the scraper agent to expand.
-- [ ] Outbound trade notification embeds post cleanly to client's private webhook.
+- [x] `POST /api/ingest/alert` endpoint implemented and verified with Pydantic validation.
+- [x] Ingestion queue processes messages asynchronously without blocking API responses.
+- [x] SHA-256 deduplication rejects repeated signals.
+- [x] Dashboard includes a "Manual Signal Inject" card for instantaneous testing.
+- [x] Standalone DiscordChatExporter CLI listener implemented in `src/listeners/cli_exporter_listener.py` with incremental watermark tracking.
+- [x] Outbound trade notification embeds post cleanly to client's private webhook.

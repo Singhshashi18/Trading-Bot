@@ -44,10 +44,7 @@ class OrderManager:
         await self.refresh_realized()
 
     async def recover_orders(self):
-        await OrderRecovery.recover_orders(
-            self.broker, self.risk, self.db, self._fills, self.pending,
-            self._record_fill, self.audit
-        )
+        await OrderRecovery.recover_orders(self.broker, self.risk, self.db, self._fills, self.pending, self._record_fill, self.audit)
 
     async def refresh_realized(self):
         self.realized = await OrderRecovery.refresh_realized(self.db)
@@ -125,7 +122,7 @@ class OrderManager:
                 self.risk.remember(signal)
                 return await self._place(OrderRequest(contract=signal.contract, side='BUY', quantity=quantity,
                     limit_price=signal.limit_price, reference_price=signal.limit_price))
-            position = self._resolve(signal.contract)
+            position = self._resolve(signal.contract, getattr(signal, 'symbol', None))
             if signal.action == SignalAction.MOVE_STOP_BREAKEVEN:
                 position.stop_price = max(position.stop_price, position.average_price)
                 async with self.db.sessions.begin() as session:
@@ -134,15 +131,20 @@ class OrderManager:
             quantity = max(1, position.quantity // 2) if signal.action == SignalAction.TRIM else position.quantity
             return await self._sell(position, quantity)
 
-    def _resolve(self, contract):
-        if contract:
-            position = self.positions.get(contract.key)
-            if position is None:
-                raise ValueError('Position not found')
-            return position
-        if len(self.positions) != 1:
-            raise ValueError('Follow-up requires exactly one unambiguous open position')
-        return next(iter(self.positions.values()))
+    def _resolve(self, contract, symbol=None):
+        if contract and contract.key in self.positions:
+            return self.positions[contract.key]
+        target = (contract.symbol if contract else symbol or '').upper()
+        if target:
+            matched = [p for p in self.positions.values() if p.contract.symbol.upper() == target]
+            if len(matched) == 1:
+                return matched[0]
+            if len(matched) > 1:
+                raise ValueError(f'Multiple open positions for {target}; contract required')
+            raise ValueError(f'Position not found for {target}')
+        if len(self.positions) == 1:
+            return next(iter(self.positions.values()))
+        raise ValueError('Follow-up requires exactly one unambiguous open position')
 
     async def _sell(self, position, quantity):
         if any(o.request.contract.key == position.contract.key for o in self.pending.values()):

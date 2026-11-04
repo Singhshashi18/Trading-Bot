@@ -5,7 +5,7 @@ A financial-grade, real-time web dashboard built in `discordTradingbot/frontend`
 
 **Blocked by:** 09-backend-api-and-websocket-broadcaster
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ## UI/UX Design Specifications (`ui-ux-pro-max` & `frontend-ui-ux-engineer`)
 
@@ -51,9 +51,9 @@ A financial-grade, real-time web dashboard built in `discordTradingbot/frontend`
    - High-impact confirmation dialog: "Are you sure you want to cancel all pending orders and immediately liquidate all open positions?"
 
 ## Acceptance Criteria
-- [ ] Responsive, ultra-clean financial dark-mode interface with zero layout shift.
-- [ ] Connects to backend WebSocket and updates prices, positions, and logs in real-time without refreshing.
-- [ ] Manual actions (Trim 50%, Breakeven Stop, Close) send API requests and provide instant toast feedback.
-- [ ] Emergency Kill Switch requires deliberate confirmation and triggers backend liquidation.
-- [ ] Metric cards visualize distance to both the +$1,000 profit milestone and -$1,000 loss circuit breaker.
-- [ ] Unit & component tests verify rendering, state updates, and error handling.
+- [x] Responsive, ultra-clean financial dark-mode interface with zero layout shift.
+- [x] Connects to backend WebSocket and updates prices, positions, and logs in real-time without refreshing.
+- [x] Manual actions (Trim 50%, Breakeven Stop, Close) send API requests and provide instant toast feedback.
+- [x] Emergency Kill Switch requires deliberate confirmation and triggers backend liquidation.
+- [x] Metric cards visualize distance to both the +$1,000 profit milestone and -$1,000 loss circuit breaker.
+- [x] Unit & component tests verify rendering, state updates, and error handling.

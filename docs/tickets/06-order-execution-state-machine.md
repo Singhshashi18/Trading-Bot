@@ -5,7 +5,7 @@ The central orchestrator connecting parsed signals, risk engine validation, brok
 
 **Blocked by:** 02-hybrid-alert-parser-and-chain-validator, 03-broker-adapter-interface-and-paper-broker, 04-risk-engine-and-circuit-breakers
 
-**Status:** ready-for-agent
+**Status:** complete
 
 ## Technical Specifications
 
@@ -50,9 +50,9 @@ stateDiagram-v2
 - Synchronizes database state and emits audit log.
 
 ## Acceptance Criteria
-- [ ] End-to-end execution flow: Signal -> Risk Check -> Broker Order -> DB Record.
-- [ ] Staged profit taking executes trims at +10% and +20% gains automatically.
-- [ ] Stop-loss triggers at -15% if price declines.
-- [ ] Breakeven stop adjustment successfully shifts stop price to entry fill price.
-- [ ] Reconciliation loop accurately detects out-of-band broker changes within 30s.
-- [ ] Comprehensive unit tests in `tests/test_order_manager.py` pass.
+- [x] End-to-end execution flow: Signal -> Risk Check -> Broker Order -> DB Record.
+- [x] Staged profit taking executes trims at +10% and +20% gains automatically.
+- [x] Stop-loss triggers at -15% if price declines.
+- [x] Breakeven stop adjustment successfully shifts stop price to entry fill price.
+- [x] Reconciliation loop accurately detects out-of-band broker changes within 30s.
+- [x] Comprehensive unit tests in `tests/test_order_manager.py` pass.

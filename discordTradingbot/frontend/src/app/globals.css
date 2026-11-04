@@ -1,17 +1,25 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap');
 @import "tailwindcss";
-
-@theme {
-  --color-holst-bg: #0D1B2A;
-  --color-holst-surface: #1B263B;
-  --color-holst-border: #415A77;
-  --color-holst-profit: #778D7A;
-  --color-holst-gold: #D4C4A8;
-  --color-holst-ivory: #F4F1DE;
-  --color-holst-danger: #E63946;
-}
 
 :root {
   color-scheme: dark;
+  --bg: #1F1E1D;
+  --sidebar: #181716;
+  --surface: #262523;
+  --surface-active: #2F2D2A;
+  --border: #3B3936;
+  --border-strong: #4A4743;
+  --text: #FAF9F5;
+  --muted: #B5B2A7;
+  --accent: #D97757;
+  --gain: #86C79A;
+  --gain-bg: #243A2C;
+  --gain-text: #9AD6AC;
+  --loss: #EE8A7B;
+  --loss-bg: #3A2220;
+  --loss-text: #F4A99C;
+  --warn-bg: #3A3220;
+  --warn-text: #E8C98A;
 }
 
 * {
@@ -20,15 +28,19 @@
 
 body {
   margin: 0;
-  background-color: #0D1B2A;
-  color: #F4F1DE;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
 
+.font-serif {
+  font-family: "Newsreader", Georgia, serif;
+}
+
 dialog::backdrop {
-  background: rgba(13, 27, 42, 0.85);
+  background: rgba(24, 23, 22, 0.85);
   backdrop-filter: blur(8px);
 }
 
