@@ -123,9 +123,9 @@ def create_app(settings=None, broker=None, database=None, background=True):
     async def pause(body: PauseRequest):
         try:
             async with manager._lock:
-                manager.risk.state = BotState.PAUSED if body.paused else BotState.RUNNING
+                manager.risk.set_paused(body.paused)
                 await manager.audit('MANUAL_PAUSE', str(body.paused))
-            return {'state': manager.risk.state}
+            return {'state': manager.risk.state.value}
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
 
