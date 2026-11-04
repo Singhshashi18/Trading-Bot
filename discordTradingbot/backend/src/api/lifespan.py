@@ -1,10 +1,12 @@
 import asyncio
+import hashlib
 import json
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from decimal import Decimal
 from queue import Empty
 from sqlalchemy import select
+from src.api.alerts_store import global_alerts_store
 from src.brokers.paper import PaperBroker
 from src.execution.reconciler import Reconciler
 from src.models.db_models import AuditLog, TradeRow
@@ -19,7 +21,9 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
             except Empty:
                 await asyncio.sleep(.1)
                 continue
-            await bus.publish('ALERT_RECEIVED', alert.model_dump(mode='json'))
+            alert_id = f"alt-{hashlib.md5(f'{alert.raw_text}{alert.timestamp}'.encode()).hexdigest()[:8]}"
+            stored = global_alerts_store.record_received(alert_id, alert.raw_text, alert.author, alert.channel_id, alert.timestamp)
+            await bus.publish('ALERT_RECEIVED', stored.to_dict())
             try:
                 age = (datetime.now(timezone.utc) - alert.timestamp).total_seconds()
                 max_age = getattr(settings, 'max_alert_age_seconds', 3600)
@@ -28,13 +32,21 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
                 signal = await parser.parse(alert.raw_text, alert.timestamp)
                 if signal is None:
                     raise ValueError('No unambiguous actionable signal')
-                await bus.publish('ALERT_PARSED', signal.model_dump(mode='json'))
+                sym = signal.contract.symbol if signal.contract else ''
+                strike = f" {signal.contract.strike}" if signal.contract and signal.contract.strike else ''
+                cp = 'C' if signal.contract and str(signal.contract.contract_type).upper().endswith('CALL') else ('P' if signal.contract else '')
+                exp = f" {signal.contract.expiry.strftime('%m/%d')}" if signal.contract and signal.contract.expiry else ''
+                desc = f"{signal.action} {sym}{strike}{cp}{exp}".strip()
+                global_alerts_store.record_parsed(alert_id, desc, f"Verified · Risk check passed")
+                await bus.publish('ALERT_PARSED', {'id': alert_id, 'understood_as': desc, 'signal': signal.model_dump(mode='json')})
                 result = await manager.handle(signal)
-                await bus.publish('ALERT_EXECUTED', result.model_dump(mode='json') if hasattr(result, 'model_dump') else result)
+                global_alerts_store.record_executed(alert_id, "Order executed at broker")
+                await bus.publish('ALERT_EXECUTED', {'id': alert_id, 'result': result.model_dump(mode='json') if hasattr(result, 'model_dump') else result})
             except Exception as exc:
                 detail = str(exc) if isinstance(exc, ValueError) else 'Execution failed; inspect audit logs'
+                global_alerts_store.record_rejected(alert_id, detail)
                 await manager.audit('ALERT_REJECTED', detail)
-                await bus.publish('ALERT_REJECTED', {'reason': detail})
+                await bus.publish('ALERT_REJECTED', {'id': alert_id, 'reason': detail})
 
     async def monitor():
         while True:

@@ -1,8 +1,8 @@
 """Integrations and credentials management endpoints."""
 import os
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
-from pydantic import SecretStr
+from pydantic import BaseModel, Field, SecretStr
+from src.api.alerts_store import global_alerts_store
 
 router = APIRouter(prefix='/api/integrations', tags=['integrations'])
 
@@ -84,4 +84,8 @@ def register_integrations_routes(app, settings, parser, manager):
 
         await manager.audit('INTEGRATIONS_UPDATED', ', '.join(updated))
         return {'status': 'updated', 'fields': updated}
+
+    @app.get('/api/alerts')
+    async def get_captured_alerts(limit: int = 50):
+        return global_alerts_store.get_all(limit=limit)
 
