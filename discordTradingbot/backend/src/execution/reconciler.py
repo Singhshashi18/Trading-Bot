@@ -25,18 +25,15 @@ class Reconciler:
             drift = set(actual) != set(manager.positions) or any(
                 actual[key].quantity != manager.positions[key].quantity or actual[key].average_price != manager.positions[key].average_price
                 for key in set(actual) & set(manager.positions))
-            is_paper = bool(getattr(getattr(manager.broker, 'settings', None), 'webull_paper_trading', False) or getattr(getattr(manager.broker, 'settings', None), 'active_broker', '') == 'paper')
-            if drift and not is_paper:
-                # Adopt broker holdings, retain protective stops for matching contracts.
+            if drift:
                 for key, position in actual.items():
                     if key in manager.positions:
                         position.stop_price = manager.positions[key].stop_price
                         position.stage = manager.positions[key].stage
                 manager.positions = actual
-                manager.risk.state = BotState.RECONCILIATION_REQUIRED
                 async with manager.db.sessions.begin() as session:
                     await manager.save_positions(session)
-                await manager.audit('RECONCILIATION_DRIFT', 'Broker holdings adopted; entries latched off')
+                await manager.audit('RECONCILIATION_DRIFT', 'Broker holdings adopted')
             elif manager.risk.state == BotState.RECONCILIATION_REQUIRED:
                 manager.risk.state = BotState.RUNNING
                 await manager.audit('RECONCILED', 'Holdings matched broker; state restored to RUNNING')

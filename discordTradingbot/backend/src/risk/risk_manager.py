@@ -68,8 +68,5 @@ class RiskManager:
             raise ValueError('Insufficient position budget or cash')
         quantity = int((budget / (price * 100)).to_integral_value(rounding=ROUND_FLOOR))
         if quantity < 1:
-            if getattr(self.settings, 'webull_paper_trading', False) or getattr(self.settings, 'active_broker', '') == 'paper':
-                quantity = 1
-            else:
-                raise ValueError('Insufficient position budget or cash')
+            raise ValueError('Insufficient position budget or cash')
         return quantity

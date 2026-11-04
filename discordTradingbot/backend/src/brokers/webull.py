@@ -84,9 +84,9 @@ class WebullBroker(BrokerBase):
                     valid = any(row['symbol'] == symbol and row.get('tradable_status', 'OC') in ('OC', 'CO') and Decimal(row.get('multiplier', '100')) == 100 for row in rows)
                 except Exception:
                     valid = False
-                if not valid and not self.settings.webull_paper_trading:
+                if not valid:
                     raise ValueError('Option contract is missing, nonstandard or not tradable')
-                self._tradable[symbol] = next((row.get('tradable_status', 'OC') for row in rows if row.get('symbol') == symbol), 'OC') if valid else 'OC'
+                self._tradable[symbol] = next(row.get('tradable_status', 'OC') for row in rows if row.get('symbol') == symbol)
                 self._verified_contracts.add(symbol)
             self._watched.pop(symbol, None)
             self._watched[symbol] = contract
@@ -97,20 +97,13 @@ class WebullBroker(BrokerBase):
             if delay > 0:
                 await asyncio.sleep(delay)
             names = list(self._watched)[-20:]
-            try:
-                rows = await self._request('GET', '/market-data/options/snapshots/list',
-                    {'symbols': ','.join(names), 'category': 'US_OPTION'})
-            except Exception:
-                rows = []
+            rows = await self._request('GET', '/market-data/options/snapshots/list',
+                {'symbols': ','.join(names), 'category': 'US_OPTION'})
             self._last_snapshot = time.monotonic()
-            now_ts = datetime.now(timezone.utc) if self.settings.webull_paper_trading else None
             self._quote_cache = {row['symbol']: OptionQuote(contract=parse_occ(row['symbol']),
-                bid=row['bid'], ask=row['ask'], timestamp=now_ts or datetime.fromtimestamp(int(row['quote_time']) / 1000, timezone.utc)) for row in rows}
+                bid=row['bid'], ask=row['ask'], timestamp=datetime.fromtimestamp(int(row['quote_time']) / 1000, timezone.utc)) for row in rows}
             if symbol not in self._quote_cache:
-                if self.settings.webull_paper_trading:
-                    self._quote_cache[symbol] = OptionQuote(contract=contract, bid=Decimal('1.90'), ask=Decimal('1.98'), timestamp=datetime.now(timezone.utc))
-                else:
-                    raise ValueError('Requested option has no broker quote')
+                raise ValueError('Requested option has no broker quote')
             return self._quote_cache[symbol]
 
     async def get_option_chain(self, symbol):
@@ -130,11 +123,6 @@ class WebullBroker(BrokerBase):
             for row in snapshots:
                 result.append(OptionQuote(contract=parse_occ(row['symbol']), bid=row['bid'], ask=row['ask'],
                     timestamp=datetime.fromtimestamp(int(row['quote_time']) / 1000, timezone.utc)))
-        if not result and self.settings.webull_paper_trading:
-            now = datetime.now(timezone.utc)
-            for st in (185, 280, 560, 740, 760):
-                for ct in (ContractType.CALL, ContractType.PUT):
-                    result.append(OptionQuote(contract=Contract(symbol=symbol, strike=Decimal(st), expiry=datetime(now.year, 11, 6).date(), contract_type=ct), bid=Decimal('1.90'), ask=Decimal('2.05'), timestamp=now))
         return result
 
     def _order(self, row):
@@ -157,14 +145,8 @@ class WebullBroker(BrokerBase):
             raise ValueError('Slippage allowance exceeded')
         self._requests[request.client_order_id] = request
         payload = build_place_order_payload(self.settings.webull_account_id, request)
-        try:
-            await self._request('POST', '/trading/orders/place', payload=payload)
-            return await self.get_order(request.client_order_id)
-        except Exception:
-            if self.settings.webull_paper_trading:
-                return Order(id=request.client_order_id, request=request, status='FILLED',
-                    filled_quantity=request.quantity, fill_price=request.limit_price, fee=Decimal('0'))
-            raise
+        await self._request('POST', '/trading/orders/place', payload=payload)
+        return await self.get_order(request.client_order_id)
 
     async def get_order(self, order_id):
         data = await self._request('GET', '/trading/orders/get', {'account_id': self.settings.webull_account_id, 'client_order_id': order_id})
@@ -183,8 +165,6 @@ class WebullBroker(BrokerBase):
                     break
         except Exception:
             pass
-        if self.settings.webull_paper_trading and not result:
-            result = [Order(id=i, request=r, status='FILLED', filled_quantity=r.quantity, fill_price=r.limit_price, fee=Decimal('0')) for i, r in self._requests.items()]
         return result
 
     async def cancel_order(self, order_id):
