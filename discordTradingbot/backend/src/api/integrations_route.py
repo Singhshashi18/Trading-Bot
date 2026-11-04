@@ -84,3 +84,4 @@ def register_integrations_routes(app, settings, parser, manager):
 
         await manager.audit('INTEGRATIONS_UPDATED', ', '.join(updated))
         return {'status': 'updated', 'fields': updated}
+
