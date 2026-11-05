@@ -59,10 +59,10 @@ export default function AlertsPage() {
   const [loading, setLoading] = useState(true);
 
   const fetchAlerts = useCallback(() => {
-    fetch('/api/alerts')
+    fetch(`/api/alerts?_t=${Date.now()}`, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } })
       .then((r) => (r.ok ? r.json() : []))
       .then((data: RawAlert[]) => {
-        if (Array.isArray(data) && data.length > 0) {
+        if (Array.isArray(data)) {
           setAlerts(data.map(mapAlert));
         }
       })
@@ -72,10 +72,12 @@ export default function AlertsPage() {
 
   useEffect(() => {
     fetchAlerts();
-    const interval = setInterval(fetchAlerts, 2500);
+    const interval = setInterval(fetchAlerts, 2000);
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/api/ws`;
+    const isSecure = window.location.protocol === 'https:';
+    const protocol = isSecure ? 'wss:' : 'ws:';
+    const wsPort = window.location.port === '3000' ? '8000' : (window.location.port || (isSecure ? '443' : '80'));
+    const wsUrl = `${protocol}//${window.location.hostname}:${wsPort}/api/ws`;
     let ws: WebSocket | null = null;
     try {
       ws = new WebSocket(wsUrl, ['auth.local-test-token-1234567890abcdef', 'trading-v1']);
