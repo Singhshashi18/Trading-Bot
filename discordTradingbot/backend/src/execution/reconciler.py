@@ -34,7 +34,7 @@ class Reconciler:
                 async with manager.db.sessions.begin() as session:
                     await manager.save_positions(session)
                 await manager.audit('RECONCILIATION_DRIFT', 'Broker holdings adopted')
-            elif manager.risk.state == BotState.RECONCILIATION_REQUIRED:
+            if manager.risk.state == BotState.RECONCILIATION_REQUIRED:
                 manager.risk.state = BotState.RUNNING
                 await manager.audit('RECONCILED', 'Holdings matched broker; state restored to RUNNING')
             return drift

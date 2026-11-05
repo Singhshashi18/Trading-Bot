@@ -51,14 +51,13 @@ class WebullBroker(BrokerBase):
             self._last_bal = min(Decimal(usd['cash_balance']), Decimal(usd.get('option_buying_power', usd['cash_balance'])))
             self._last_bal_time = now
             return self._last_bal
-        except Exception:
-            return getattr(self, '_last_bal', Decimal('1000000.00'))
+        except Exception as exc:
+            if hasattr(self, '_last_bal'):
+                return self._last_bal
+            raise ValueError(f'Webull balance unavailable: {exc}') from None
 
     async def get_positions(self):
-        try:
-            rows = await self._request('GET', '/trading/assets/positions/list', {'account_id': self.settings.webull_account_id})
-        except Exception:
-            rows = []
+        rows = await self._request('GET', '/trading/assets/positions/list', {'account_id': self.settings.webull_account_id})
         result = []
         for row in rows:
             if row.get('instrument_type') == 'OPTION' and Decimal(row.get('quantity', '0')) > 0:
@@ -154,17 +153,14 @@ class WebullBroker(BrokerBase):
 
     async def get_orders(self):
         result, cursor = [], None
-        try:
-            while True:
-                params = {'account_id': self.settings.webull_account_id} | ({'pagination_key': cursor} if cursor else {})
-                data = await self._request('GET', '/trading/orders/open-orders/list', params)
-                for combo in data.get('data', []):
-                    result.extend(self._order(row) for row in combo['orders'])
-                cursor = data.get('pagination_key')
-                if not cursor:
-                    break
-        except Exception:
-            pass
+        while True:
+            params = {'account_id': self.settings.webull_account_id} | ({'pagination_key': cursor} if cursor else {})
+            data = await self._request('GET', '/trading/orders/open-orders/list', params)
+            for combo in data.get('data', []):
+                result.extend(self._order(row) for row in combo['orders'])
+            cursor = data.get('pagination_key')
+            if not cursor:
+                break
         return result
 
     async def cancel_order(self, order_id):

@@ -83,3 +83,32 @@ async def test_node_5_alerts_lifecycle_recording():
     global_alerts_store.record_rejected('test-node-5', 'Market closed (Off-hours)')
     assert rec.status == 'Rejected'
     assert 'Off-hours' in rec.note
+
+
+@pytest.mark.asyncio
+async def test_node_6_safe_broker_no_unsafe_fallbacks():
+    from src.brokers.webull import WebullBroker
+    broker = WebullBroker(Settings())
+    # Mock request to simulate failure
+    async def failing_request(*args, **kwargs):
+        raise ValueError('Simulated broker network failure')
+    broker._request = failing_request
+    with pytest.raises(ValueError, match='Webull balance unavailable'):
+        await broker.get_balance()
+    with pytest.raises(ValueError, match='Simulated broker network failure'):
+        await broker.get_positions()
+    await broker.close()
+
+
+@pytest.mark.asyncio
+async def test_node_7_pause_reset_and_reconciliation_unlatch():
+    risk = RiskManager()
+    risk.state = BotState.RECONCILIATION_REQUIRED
+    # Unlatching RECONCILIATION_REQUIRED works via set_paused(False)
+    risk.set_paused(False)
+    assert risk.state == BotState.RUNNING
+
+    # Unlatching circuit breaker with explicit reset_latch=True
+    risk.state = BotState.PAUSED_CIRCUIT_BREAKER
+    risk.set_paused(False, reset_latch=True)
+    assert risk.state == BotState.RUNNING

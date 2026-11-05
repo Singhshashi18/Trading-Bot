@@ -23,6 +23,7 @@ from src.risk.risk_manager import RiskManager
 
 class PauseRequest(BaseModel):
     paused: bool
+    reset: bool = False
 
 
 class KillRequest(BaseModel):
@@ -123,7 +124,7 @@ def create_app(settings=None, broker=None, database=None, background=True):
     async def pause(body: PauseRequest):
         try:
             async with manager._lock:
-                manager.risk.set_paused(body.paused)
+                manager.risk.set_paused(body.paused, reset_latch=body.reset)
                 await manager.audit('MANUAL_PAUSE', str(body.paused))
             return {'state': manager.risk.state.value}
         except ValueError as exc:

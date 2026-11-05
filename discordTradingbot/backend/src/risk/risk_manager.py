@@ -28,8 +28,11 @@ class RiskManager:
             self.state = BotState.PAUSED_CIRCUIT_BREAKER
         return self.state
 
-    def set_paused(self, paused):
+    def set_paused(self, paused, reset_latch=False):
         if not paused and self.state != BotState.PAUSED:
+            if reset_latch or self.state == BotState.RECONCILIATION_REQUIRED:
+                self.state = BotState.RUNNING
+                return
             raise ValueError('Only a manual pause may be resumed; investigate latched stops')
         if self.state in (BotState.RUNNING, BotState.PAUSED):
             self.state = BotState.PAUSED if paused else BotState.RUNNING
