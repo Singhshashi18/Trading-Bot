@@ -71,7 +71,9 @@ class WebullBroker(BrokerBase):
         quote = await self.get_quote(contract)
         if self._tradable.get(occ_symbol(contract)) != 'OC':
             raise ValueError('Contract is liquidate-only; new entries blocked')
-        return validate_contract(contract, [quote])
+        return validate_contract(contract, [quote], max_age=(
+            self.settings.webull_paper_max_quote_age if self.settings.webull_paper_trading
+            else self.settings.max_quote_age))
 
     async def get_quote(self, contract):
         symbol = occ_symbol(contract)

@@ -1,10 +1,14 @@
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
+from pydantic import ValidationError
 from src.config import Settings
 from src.brokers.webull import WebullBroker, sign_request
-from src.models.schemas import OrderRequest
+from src.database import Database
+from src.execution.order_manager import OrderManager
+from src.models.schemas import OrderRequest, TradeSignal
+from src.risk.risk_manager import RiskManager
 from src.brokers.symbols import occ_symbol
 from test_paper_broker import contract
 
@@ -75,6 +79,81 @@ async def test_underlying_leg_decoding_and_targeted_quotes():
         assert (await broker.get_quote(c)).contract == c
         await broker.get_quote(c)
         assert len(seen) == 3
+
+
+def _stale_quote_handler(c, age_seconds):
+    def handler(req):
+        if req.url.path.endswith('/contracts/list'):
+            return httpx.Response(200, json={'data': [{'symbol': occ_symbol(c), 'tradable_status': 'OC', 'multiplier': '100'}]})
+        ts = datetime.now(timezone.utc) - timedelta(seconds=age_seconds)
+        return httpx.Response(200, json=[{'symbol': occ_symbol(c), 'bid': '1.95', 'ask': '2', 'quote_time': int(ts.timestamp() * 1000)}])
+    return handler
+
+
+def test_effective_quote_age_is_paper_only_and_env_overridable():
+    paper = Settings(active_broker='webull', webull_paper_trading=True, _env_file=None)
+    assert paper.effective_max_quote_age() == 86400
+    custom = Settings(active_broker='webull', webull_paper_trading=True, webull_paper_max_quote_age=3600, _env_file=None)
+    assert custom.effective_max_quote_age() == 3600
+    live = Settings(active_broker='webull', webull_paper_trading=False, live_trading_enabled=True,
+        webull_paper_max_quote_age=3600, _env_file=None)
+    assert live.effective_max_quote_age() == 30
+    with pytest.raises(ValidationError):
+        Settings(max_quote_age=301, _env_file=None)
+
+
+@pytest.mark.asyncio
+async def test_sandbox_allows_stale_quote_but_honours_tight_override():
+    c = contract()
+    settings = Settings(active_broker='webull', webull_app_key='test', webull_app_secret='test', webull_account_id='test', _env_file=None)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_stale_quote_handler(c, 2 * 3600))) as client:
+        broker = WebullBroker(settings, client)
+        assert str((await broker.validate_contract(c)).ask) == '2'
+    tight = Settings(active_broker='webull', webull_paper_max_quote_age=60,
+        webull_app_key='test', webull_app_secret='test', webull_account_id='test', _env_file=None)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_stale_quote_handler(c, 2 * 3600))) as client:
+        broker = WebullBroker(tight, client)
+        with pytest.raises(ValueError, match='Stale or future quote'):
+            await broker.validate_contract(c)
+
+
+@pytest.mark.asyncio
+async def test_sandbox_entry_completes_through_order_manager_with_stale_quote(tmp_path):
+    c = contract()
+    stale = datetime.now(timezone.utc) - timedelta(hours=2)
+    def handler(req):
+        path = req.url.path
+        if path.endswith('/balances/get'):
+            return httpx.Response(200, json={'account_currency_assets': [{'currency': 'USD', 'cash_balance': '25000', 'option_buying_power': '24000'}]})
+        if path.endswith('/contracts/list'):
+            return httpx.Response(200, json=[{'symbol': occ_symbol(c)}])
+        if path.endswith('/snapshots/list'):
+            return httpx.Response(200, json=[{'symbol': occ_symbol(c), 'bid': '1.95', 'ask': '2', 'quote_time': int(stale.timestamp() * 1000)}])
+        if path.endswith('/place'):
+            return httpx.Response(200, json={})
+        if path.endswith('/orders/get'):
+            return httpx.Response(200, json={'client_order_id': req.url.params['client_order_id'], 'status': 'FILLED', 'filled_quantity': '25', 'filled_price': '2'})
+        raise AssertionError(path)
+    settings = Settings(active_broker='webull', webull_app_key='test', webull_app_secret='test', webull_account_id='test', _env_file=None)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        manager = OrderManager(WebullBroker(settings, client), RiskManager(settings),
+            Database(f'sqlite+aiosqlite:///{tmp_path}/test.db'))
+        await manager.initialize()
+        order = await manager.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2))
+        assert order.status == 'FILLED'
+        assert manager.positions[c.key].quantity == 25
+        await manager.db.close()
+
+
+@pytest.mark.asyncio
+async def test_live_still_rejects_stale_quote():
+    c = contract()
+    settings = Settings(active_broker='webull', webull_paper_trading=False, live_trading_enabled=True,
+        webull_app_key='test', webull_app_secret='test', webull_account_id='test', _env_file=None)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_stale_quote_handler(c, 120))) as client:
+        broker = WebullBroker(settings, client)
+        with pytest.raises(ValueError, match='Stale or future quote'):
+            await broker.validate_contract(c)
 
 
 @pytest.mark.asyncio

@@ -27,7 +27,7 @@ class PositionMonitor:
             for key, position in list(manager.positions.items()):
                 try:
                     quote = validate_contract(position.contract, [await manager.broker.get_quote(position.contract)],
-                        max_spread=Decimal(1), max_age=manager.risk.settings.max_quote_age)
+                        max_spread=Decimal(1), max_age=manager.risk.settings.effective_max_quote_age())
                     position.mark = quote.bid
                     quoted.add(key)
                 except Exception:

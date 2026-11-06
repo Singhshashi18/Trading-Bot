@@ -102,7 +102,7 @@ class OrderManager:
         async with self._lock:
             await self.refresh_realized()
             if signal.action in (SignalAction.ENTRY, SignalAction.RELOAD):
-                quote = validate_contract(signal.contract, [await self.broker.validate_contract(signal.contract)], max_spread=self.risk.settings.max_spread, max_age=self.risk.settings.max_quote_age)
+                quote = validate_contract(signal.contract, [await self.broker.validate_contract(signal.contract)], max_spread=self.risk.settings.max_spread, max_age=self.risk.settings.effective_max_quote_age())
                 if any(o.request.side == 'BUY' for o in self.pending.values()):
                     raise ValueError('Entry pending; await broker reconciliation')
                 await self.update_risk()
@@ -150,7 +150,7 @@ class OrderManager:
         if any(o.request.contract.key == position.contract.key for o in self.pending.values()):
             raise ValueError('Order already pending for this position')
         quote = validate_contract(position.contract, [await self.broker.get_quote(position.contract)],
-            max_spread=Decimal(1), max_age=self.risk.settings.max_quote_age)
+            max_spread=Decimal(1), max_age=self.risk.settings.effective_max_quote_age())
         if quote.bid <= 0:
             raise ValueError('No executable bid')
         return await self._place(OrderRequest(contract=position.contract, side='SELL', quantity=quantity,

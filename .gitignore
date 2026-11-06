@@ -1,8 +1,6 @@
 # ==============================================================================
 # SECRETS & ENVIRONMENT VARIABLES (CRITICAL SECURITY)
 # ==============================================================================
-.env
-.env.*
 !.env.example
 *.pem
 *.key
@@ -89,10 +87,10 @@ Thumbs.db
 *.swo
 *~
 .idea/
-.vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
 .bridge-venv/
 bridge-client-dist/
 tools/
 *.zip
+config.bat

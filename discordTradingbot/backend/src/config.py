@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     max_positions: int = Field(default=4, gt=0, le=4)
     max_spread: Decimal = Field(default=Decimal('0.20'), gt=0, le=1)
     max_quote_age: int = Field(default=30, gt=0, le=300)
+    webull_paper_max_quote_age: int = Field(default=86400, gt=0, le=604800)
     database_url: str = 'sqlite+aiosqlite:///./trading.db'
     active_broker: Literal['paper', 'webull', 'schwab'] = 'paper'
     webull_paper_trading: bool = True
@@ -36,3 +37,8 @@ class Settings(BaseSettings):
     discord_alert_channel_id: str = ''
     scrape_interval_seconds: int = Field(default=15, gt=2, le=300)
     max_alert_age_seconds: int = Field(default=3600, gt=10, le=86400)
+
+    def effective_max_quote_age(self) -> int:
+        if self.active_broker == 'paper' or (self.active_broker == 'webull' and self.webull_paper_trading):
+            return self.webull_paper_max_quote_age
+        return self.max_quote_age
