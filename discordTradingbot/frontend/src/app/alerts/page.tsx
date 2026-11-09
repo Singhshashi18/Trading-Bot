@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import PageHeader from '../../components/layout/PageHeader';
 import StatusChip from '../../components/shared/StatusChip';
+import AlertSimulator from '../../components/AlertSimulator';
 
 interface AlertItem {
   id: string;
@@ -110,6 +111,8 @@ export default function AlertsPage() {
         title="Discord Alerts"
         subtitle="Real-time live feed of every trade instruction captured from Discord #trading20 and broker execution state."
       />
+
+      <AlertSimulator token="local-test-token-1234567890abcdef" onSent={() => setTimeout(fetchAlerts, 800)} />
 
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div className="flex flex-wrap items-center gap-2">
