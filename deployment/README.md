@@ -25,3 +25,7 @@ Verification: production Next build passed; 122 pytest tests passed (one depende
 `supervisor.py` resolves backend credentials from SECRET_* Vault environment references. PAUSE_ON_START defaults true, enforced before capture background tasks start. DEPLOY_SERVICES can be `backend,frontend` to reuse the existing gateway. Only fresh messages after startup baseline are polled; historical messages are not replayed. Native capture no longer prints private alert contents.
 
 Deployed on this server, not committed/pushed: user-token channel access HTTP 200; integration configured; status PAUSED; synthetic diagnostic accepted (202), visible via Alerts API and received via WebSocket. This synthetic diagnostic is labelled explicitly and is not a real Discord arrival. Native poll interval approximately 15 seconds. Observe the next real channel message before claiming a live source-to-dashboard pass.
+
+## Dashboard pagination build
+
+To avoid changing a running build, set `NEXT_DIST_DIR=.next-pagination` for both a staged Next build and the frontend runtime. Build/start/dev now invoke Next directly; never run the preserved `init` script (see `docs/SECURITY_FINDING_INIT.md`). The current private supervisor was restarted with this staged directory. Gateway URL and private backend/frontend ports are unchanged. New `/api/pages/{alerts,orders,history,positions}` endpoints return bounded pages; legacy array endpoints remain available.

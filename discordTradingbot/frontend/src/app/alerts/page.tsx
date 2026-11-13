@@ -1,8 +1,9 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import PageHeader from '../../components/layout/PageHeader';
 import StatusChip from '../../components/shared/StatusChip';
-import AlertSimulator from '../../components/AlertSimulator';
+import {usePagedResource} from '../../hooks/usePagedResource';
+import Pagination from '../../components/shared/Pagination';
 
 interface AlertItem {
   id: string;
@@ -56,48 +57,9 @@ const mapAlert = (a: RawAlert): AlertItem => ({
 
 export default function AlertsPage() {
   const [filter, setFilter] = useState<'All' | 'Ordered' | 'Rejected' | 'Ignored'>('All');
-  const [alerts, setAlerts] = useState<AlertItem[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchAlerts = useCallback(() => {
-    fetch(`/api/alerts?_t=${Date.now()}`, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' } })
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data: RawAlert[]) => {
-        if (Array.isArray(data)) {
-          setAlerts(data.map(mapAlert));
-        }
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => {
-    fetchAlerts();
-    const interval = setInterval(fetchAlerts, 2000);
-
-    const isSecure = window.location.protocol === 'https:';
-    const protocol = isSecure ? 'wss:' : 'ws:';
-    const wsPort = window.location.port === '3000' ? '8000' : (window.location.port || (isSecure ? '443' : '80'));
-    const wsUrl = `${protocol}//${window.location.hostname}:${wsPort}/api/ws`;
-    let ws: WebSocket | null = null;
-    try {
-      ws = new WebSocket(wsUrl, ['auth.local-test-token-1234567890abcdef', 'trading-v1']);
-      ws.onmessage = (evt) => {
-        try {
-          const msg = JSON.parse(evt.data);
-          const eventType = msg.event || msg.kind;
-          if (eventType?.startsWith('ALERT_')) {
-            fetchAlerts();
-          }
-        } catch {}
-      };
-    } catch {}
-
-    return () => {
-      clearInterval(interval);
-      if (ws) ws.close();
-    };
-  }, [fetchAlerts]);
+  const page = usePagedResource<RawAlert>('alerts', `status=${filter}`);
+  const loading = page.loading;
+  const alerts = page.items.map(mapAlert);
 
   const filtered = alerts.filter((item) => {
     if (filter === 'All') return true;
@@ -109,10 +71,9 @@ export default function AlertsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Discord Alerts"
-        subtitle="Real-time live feed of every trade instruction captured from Discord #trading20 and broker execution state."
+        subtitle="Captured Discord messages, parsed instructions and execution status."
       />
 
-      <AlertSimulator token="local-test-token-1234567890abcdef" onSent={() => setTimeout(fetchAlerts, 800)} />
 
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div className="flex flex-wrap items-center gap-2">
@@ -132,12 +93,13 @@ export default function AlertsPage() {
         </div>
         <div className="flex items-center gap-2 text-xs text-[#9C998D]">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Live Scraping Channel #1567443943954583633</span>
+          <span>Auto-refreshing current page</span>
         </div>
       </div>
 
       <div className="space-y-4">
-        {filtered.map((item) => (
+        {page.error && <p role="alert">{page.error}</p>}
+      {filtered.map((item) => (
           <div key={item.id} className="bg-[#262523] border border-[#3B3936] rounded-2xl p-5 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-4 items-start hover:border-[#4A4743] transition-all">
             <div className="md:col-span-5">
               <div className="flex items-center gap-2 mb-1">
@@ -163,6 +125,7 @@ export default function AlertsPage() {
           </div>
         )}
       </div>
+      <Pagination {...page} onPage={page.setOffset} onRefresh={page.refresh} />
     </div>
   );
 }

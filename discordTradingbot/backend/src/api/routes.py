@@ -54,6 +54,8 @@ def create_app(settings=None, broker=None, database=None, background=True):
         from openai import AsyncOpenAI
         parser.client = AsyncOpenAI(api_key=settings.openai_api_key.get_secret_value(), timeout=10, max_retries=0)
     app = ingestion_app()
+    from src.api.pagination import register_pagination
+    register_pagination(app, manager, broker, database)
     app.state.manager, app.state.events = manager, bus
 
     app.router.lifespan_context = build_lifespan(

@@ -1,5 +1,8 @@
 'use client';
 import { useState } from 'react';
+import {usePagedResource} from '../../hooks/usePagedResource';
+import Pagination from '../../components/shared/Pagination';
+import {Position, money} from '../../lib/types';
 import PageHeader from '../../components/layout/PageHeader';
 
 interface PositionData {
@@ -15,50 +18,31 @@ interface PositionData {
   progressPercent: number;
 }
 
-const initialPositions: PositionData[] = [
-  {
-    id: 'googl-280c',
-    contract: 'GOOGL 280C · 11/06',
-    openedTime: 'Opened today 10:47 · HoneyDrip alert',
-    pnl: '+$33.00',
-    positive: true,
-    quantity: 1,
-    avgMark: '$3.30 / $3.63',
-    stop: '$3.30 (Breakeven)',
-    scaleOuts: '1 of 2 trimmed at +10%',
-    progressPercent: 75,
-  },
-  {
-    id: 'spy-740c',
-    contract: 'SPY 740C · 11/07',
-    openedTime: 'Opened today 09:41 · paper account',
-    pnl: '+$96.00',
-    positive: true,
-    quantity: 2,
-    avgMark: '$2.45 / $2.93',
-    stop: '$2.08 (-15%)',
-    scaleOuts: 'None yet',
-    progressPercent: 68,
-  },
-];
-
 export default function PositionsPage() {
-  const [positions, setPositions] = useState<PositionData[]>(initialPositions);
+  const page = usePagedResource<Position>('positions');
+  const positions: PositionData[] = page.items.map(p => ({
+    id: p.key, contract: `${p.contract.symbol} ${p.contract.strike}${p.contract.contract_type[0]} · ${p.contract.expiry}`,
+    openedTime: 'Broker-reconciled position', pnl: money(p.unrealized_pnl), positive: Number(p.unrealized_pnl) >= 0,
+    quantity: p.quantity, avgMark: `${money(p.average_price)} / ${money(p.mark)}`, stop: money(p.stop_price),
+    scaleOuts: `Stage ${p.stage}`, progressPercent: Math.max(0, Math.min(100, (Number(p.mark) / Number(p.average_price) - .85) / .35 * 100)),
+  }));
+  const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const handleAction = async (contract: string, actionKey: 'TRIM' | 'MOVE_STOP_BREAKEVEN' | 'ALL_OUT', label: string) => {
-    setToast(`Instruction "${label}" submitted for ${contract}.`);
-    setTimeout(() => setToast(null), 3000);
+  const handleAction = async (key: string, actionKey: 'TRIM' | 'MOVE_STOP_BREAKEVEN' | 'ALL_OUT', label: string) => {
+    const position = page.items.find(p => p.key === key);
+    if (!position || busy) return;
+    setBusy(true); setToast(null);
     try {
-      await fetch('/api/positions/action', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: actionKey, raw_text: `${actionKey} ${contract}` }),
+      const response = await fetch('/api/positions/action', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action: actionKey, contract: position.contract, symbol: position.contract.symbol, raw_text: `Dashboard ${label}`}),
       });
-    } catch { /* ignore local error */ }
-    if (actionKey === 'ALL_OUT') {
-      setPositions((prev) => prev.filter((p) => !p.contract.includes(contract.split(' ')[0])));
-    }
+      if (!response.ok) throw new Error(`Instruction failed (HTTP ${response.status}).`);
+      setToast(`${label} accepted for ${position.contract.symbol}.`);
+      page.refresh();
+    } catch (e) { setToast(e instanceof Error ? e.message : 'Instruction failed.'); }
+    finally { setBusy(false); }
   };
 
   return (
@@ -69,11 +53,12 @@ export default function PositionsPage() {
       />
 
       {toast && (
-        <div className="p-3.5 rounded-xl border border-[#86C79A] bg-[#243A2C] text-[#9AD6AC] text-xs font-semibold shadow-md">
-          ✓ {toast}
+        <div role="status" className="p-3.5 rounded-xl border border-[#86C79A] bg-[#243A2C] text-[#9AD6AC] text-xs font-semibold shadow-md">
+          {toast}
         </div>
       )}
 
+      {page.error && <p role="alert">{page.error}</p>}
       <div className="space-y-4">
         {positions.map((pos) => (
           <div key={pos.id} className="bg-[#262523] border border-[#3B3936] rounded-2xl p-6 shadow-sm">
@@ -103,19 +88,20 @@ export default function PositionsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <button onClick={() => handleAction(pos.contract, 'TRIM', 'Trim half')} className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#4A4743] bg-transparent text-[#FAF9F5] hover:bg-[#2F2D2A]">Trim half</button>
-              <button onClick={() => handleAction(pos.contract, 'MOVE_STOP_BREAKEVEN', 'Move stop to breakeven')} className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#4A4743] bg-transparent text-[#FAF9F5] hover:bg-[#2F2D2A]">Move stop to breakeven</button>
-              <button onClick={() => handleAction(pos.contract, 'ALL_OUT', 'Close position')} className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#3A2220] border border-[#8A4A41] text-[#F4A99C] hover:bg-[#4D2926]">Close position</button>
+              <button disabled={busy || page.loading} onClick={() => handleAction(pos.id, 'TRIM', 'Trim half')} className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#4A4743] bg-transparent text-[#FAF9F5] hover:bg-[#2F2D2A]">Trim half</button>
+              <button disabled={busy || page.loading} onClick={() => handleAction(pos.id, 'MOVE_STOP_BREAKEVEN', 'Move stop to breakeven')} className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#4A4743] bg-transparent text-[#FAF9F5] hover:bg-[#2F2D2A]">Move stop to breakeven</button>
+              <button disabled={busy || page.loading} onClick={() => handleAction(pos.id, 'ALL_OUT', 'Close position')} className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#3A2220] border border-[#8A4A41] text-[#F4A99C] hover:bg-[#4D2926]">Close position</button>
             </div>
           </div>
         ))}
 
         {positions.length === 0 && (
           <div className="bg-[#262523] border border-[#3B3936] rounded-2xl p-12 text-center text-sm text-[#B5B2A7]">
-            No open exposure. Validated trades appear here after the broker confirms execution.
+            {page.loading ? 'Loading positions...' : 'No open exposure. Positions appear after broker confirmation.'}
           </div>
         )}
       </div>
+      <Pagination {...page} onPage={page.setOffset} onRefresh={page.refresh} />
     </div>
   );
 }

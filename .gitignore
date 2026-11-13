@@ -94,3 +94,11 @@ bridge-client-dist/
 tools/
 *.zip
 config.bat
+
+# Staged dashboard build (keeps the current frontend available during build)
+.next-pagination/
+
+# Project-owned database runtime and private backups
+.postgres/
+backups/
+deployment/database.local.json
