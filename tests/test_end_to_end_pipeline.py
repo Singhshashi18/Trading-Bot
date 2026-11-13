@@ -88,7 +88,8 @@ async def test_node_5_alerts_lifecycle_recording():
 @pytest.mark.asyncio
 async def test_node_6_safe_broker_no_unsafe_fallbacks():
     from src.brokers.webull import WebullBroker
-    broker = WebullBroker(Settings())
+    broker = WebullBroker(Settings(_env_file=None, webull_app_key='unit-test',
+                                  webull_app_secret='unit-test', webull_account_id='unit-test'))
     # Mock request to simulate failure
     async def failing_request(*args, **kwargs):
         raise ValueError('Simulated broker network failure')

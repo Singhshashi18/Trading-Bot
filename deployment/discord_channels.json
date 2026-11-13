@@ -1,0 +1,13 @@
+{
+  "active_channels": [
+    "829754942817828884",
+    "811299583803129877",
+    "776223897019219989"
+  ],
+  "inactive_channels": [
+    "1567443943954583633"
+  ],
+  "credential_reference": "DISCORD_USER_TOKEN",
+  "old_credential_status": "Replaced in Vault previously; no old secret value stored in files",
+  "pause_on_start": true
+}

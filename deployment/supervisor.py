@@ -9,16 +9,22 @@ ROOT = Path(__file__).resolve().parents[1]
 PYTHON = str(ROOT / '.venv/bin/python')
 base = {k:v for k,v in os.environ.items() if not k.startswith('SECRET_')}
 backend = dict(base)
-# Discord capture: user token only, in-memory from Vault; backend only, never on disk.
-if os.environ.get('SECRET_DISCORD_USER_TOKEN'):
- backend['DISCORD_USER_TOKEN'] = os.environ['SECRET_DISCORD_USER_TOKEN']
+# Resolve selected Vault credentials only in backend process memory.
+for name in ('API_TOKEN', 'OPENAI_API_KEY', 'WEBULL_APP_KEY', 'WEBULL_APP_SECRET',
+             'WEBULL_ACCOUNT_ID', 'DISCORD_USER_TOKEN'):
+ if os.environ.get('SECRET_' + name):
+  backend[name] = os.environ['SECRET_' + name]
 backend.pop('DISCORD_BOT_TOKEN', None)
+backend.setdefault('PAUSE_ON_START', 'true')
+backend.setdefault('DISCORD_ALERT_CHANNEL_ID', '829754942817828884,811299583803129877,776223897019219989')
 frontend = {k:v for k,v in base.items() if k not in {'API_TOKEN','OPENAI_API_KEY','WEBULL_APP_KEY','WEBULL_APP_SECRET','WEBULL_ACCOUNT_ID','DISCORD_USER_TOKEN','DISCORD_BOT_TOKEN'}}
 services = [
  ('backend', [PYTHON, '-m', 'uvicorn', 'src.main:app', '--host', '127.0.0.1', '--port', '20301', '--no-access-log'], ROOT/'discordTradingbot/backend', backend),
  ('frontend', ['node', 'node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', '20302'], ROOT/'discordTradingbot/frontend', frontend),
- ('gateway', [PYTHON, str(ROOT/'deployment/gateway.py')], ROOT, {'PATH':base['PATH'], 'API_TOKEN':base['API_TOKEN']}),
+ ('gateway', [PYTHON, str(ROOT/'deployment/gateway.py')], ROOT, {'PATH':base['PATH'], 'API_TOKEN':backend['API_TOKEN']}),
 ]
+selected = set(os.environ.get('DEPLOY_SERVICES', 'backend,frontend,gateway').split(','))
+services = [service for service in services if service[0] in selected]
 children = {}
 running = True
 def stop(*_):

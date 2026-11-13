@@ -64,10 +64,7 @@ class NativeDiscordListener:
                 sorted_msgs = sorted(msgs, key=lambda m: int(m.get('id', 0)))
                 self.last_message_id = str(sorted_msgs[-1].get('id'))
                 logger.info(f"Initialized native scraper watermark at message ID: {self.last_message_id}")
-                # Submit recent messages if within 10 minutes
-                now = datetime.now(timezone.utc)
-                for m in sorted_msgs[-3:]:
-                    self._process_message(m, now)
+                # Startup establishes a baseline; do not replay historical orders.
         except Exception as exc:
             logger.warning(f"Watermark sync warning: {exc}")
 
@@ -87,7 +84,7 @@ class NativeDiscordListener:
             ts = datetime.fromisoformat(raw_ts.replace('Z', '+00:00')) if raw_ts else now
         except Exception:
             ts = now
-        print(f"\n[DISCORD ALERT CAPTURED] #{self.channel_id} | {author}: {content}\n", flush=True)
+        logger.info("Discord message received for ingestion")
         try:
             self.ingestion.submit(Alert(
                 source='discord',

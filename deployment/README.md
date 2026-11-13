@@ -19,3 +19,9 @@ Latest main pulled: 69f334b (2026-11-04).
 - Limits: shared 2 CPU / 8 GB user budget. Do not change other users' processes.
 
 Verification: production Next build passed; 122 pytest tests passed (one dependency deprecation warning). Credentials from chat saved only to Vault; rotate them before live use.
+
+## Capture recovery — 2026-11-12
+
+`supervisor.py` resolves backend credentials from SECRET_* Vault environment references. PAUSE_ON_START defaults true, enforced before capture background tasks start. DEPLOY_SERVICES can be `backend,frontend` to reuse the existing gateway. Only fresh messages after startup baseline are polled; historical messages are not replayed. Native capture no longer prints private alert contents.
+
+Deployed on this server, not committed/pushed: user-token channel access HTTP 200; integration configured; status PAUSED; synthetic diagnostic accepted (202), visible via Alerts API and received via WebSocket. This synthetic diagnostic is labelled explicitly and is not a real Discord arrival. Native poll interval approximately 15 seconds. Observe the next real channel message before claiming a live source-to-dashboard pass.

@@ -77,6 +77,8 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
             manager.risk.state = BotState.EMERGENCY_STOP if last_stop.event == 'EMERGENCY_STOP' else BotState.PAUSED_CIRCUIT_BREAKER if last_stop.event == 'CIRCUIT_BREAKER_TRIGGERED' else BotState.RECONCILIATION_REQUIRED
         await manager.recover_orders()
         await Reconciler(manager).once()
+        if settings.pause_on_start and manager.risk.state == BotState.RUNNING:
+            manager.risk.set_paused(True)
         tasks = []
         if background:
             tasks = [asyncio.create_task(consume()), asyncio.create_task(monitor()), asyncio.create_task(Reconciler(manager).run())]
@@ -84,8 +86,10 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
             bot_token = settings.discord_bot_token.get_secret_value()
             if user_token:
                 from src.listeners.native_discord_listener import NativeDiscordListener
-                poller = NativeDiscordListener(user_token, settings.discord_alert_channel_id, app.state.ingestion, interval_seconds=settings.scrape_interval_seconds, allow_bots=True)
-                tasks.append(asyncio.create_task(poller.run()))
+                channels = list(dict.fromkeys(channel.strip() for channel in settings.discord_alert_channel_id.split(',') if channel.strip()))
+                for channel in channels:
+                    poller = NativeDiscordListener(user_token, channel, app.state.ingestion, interval_seconds=settings.scrape_interval_seconds, allow_bots=True)
+                    tasks.append(asyncio.create_task(poller.run()))
             elif bot_token:
                 from src.listeners.discord_bot_listener import DiscordBotListener
                 listener = DiscordBotListener(bot_token, settings.discord_alert_channel_id, app.state.ingestion)
