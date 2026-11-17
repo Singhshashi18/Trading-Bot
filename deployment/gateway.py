@@ -1,25 +1,18 @@
-"""Password-protected public gateway; private upstreams stay on loopback."""
+"""Public gateway with no password layer. Each caller's own API token is checked by the backend; private upstreams stay on loopback."""
 import asyncio
-import base64
 import os
-import secrets
 from aiohttp import web, ClientSession, ClientTimeout, WSMsgType
 
-TOKEN = os.environ['API_TOKEN']
 HOP = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailers', 'transfer-encoding', 'upgrade', 'content-length', 'host'}
 
 async def proxy(request):
-    expected = 'Basic ' + base64.b64encode(('deshann:' + TOKEN).encode()).decode()
-    if not secrets.compare_digest(request.headers.get('Authorization', ''), expected):
-        return web.Response(status=401, headers={'WWW-Authenticate': 'Basic realm="Deshann paper dashboard"'}, text='Authentication required')
     api = request.path.startswith('/api/')
     target = ('http://127.0.0.1:20301' if api else 'http://127.0.0.1:20302') + request.rel_url.path_qs
-    headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP | {'authorization'}}
-    if api:
-        headers['Authorization'] = 'Bearer ' + TOKEN
+    headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP}
     async with ClientSession(timeout=ClientTimeout(total=60), auto_decompress=False) as client:
         if request.headers.get('Upgrade', '').lower() == 'websocket':
-            protocols = ['trading-v1', 'auth.' + TOKEN] if api else []
+            requested = request.headers.get('Sec-WebSocket-Protocol', '')
+            protocols = [p.strip() for p in requested.split(',') if p.strip()] if api else []
             async with client.ws_connect(target, protocols=protocols) as upstream:
                 downstream = web.WebSocketResponse(protocols=['trading-v1'])
                 await downstream.prepare(request)
