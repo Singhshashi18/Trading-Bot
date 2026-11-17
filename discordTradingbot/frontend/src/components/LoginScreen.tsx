@@ -1,4 +1,5 @@
 'use client';
+
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { LockIcon } from './Icons';
@@ -26,99 +27,102 @@ export default function LoginScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-[#1F1E1D] flex items-center justify-center p-4">
-      <div className="bg-[#262523] border border-[#3B3936] rounded-3xl p-8 sm:p-10 max-w-md w-full shadow-2xl relative">
-        <div className="flex items-center justify-between mb-5">
-          <div className="w-12 h-12 rounded-2xl bg-[#D97757] text-[#FAF9F5] font-serif font-bold text-2xl flex items-center justify-center shadow-lg">
-            D
-          </div>
-          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border border-[#86C79A]/40 bg-[#86C79A]/10 text-[#86C79A]">
-            <span className="w-2 h-2 rounded-full bg-[#86C79A] animate-pulse-subtle" />
-            DESK ONLINE
-          </span>
+    <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden">
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(900px 480px at 18% 20%, rgba(217,119,87,0.18), transparent 55%), radial-gradient(700px 420px at 82% 70%, rgba(134,199,154,0.08), transparent 50%), linear-gradient(160deg, #121110 0%, #1a1918 45%, #1f1b18 100%)',
+        }}
+      />
+      <div className="relative w-full max-w-md animate-toast-in">
+        <div className="mb-8 text-center sm:text-left">
+          <p className="font-display text-4xl sm:text-5xl tracking-tight text-[var(--text)] mb-2">Alert Desk</p>
+          <p className="text-sm text-[var(--muted)] leading-relaxed max-w-sm">
+            Private options automation for Deshann Jackson — unlock with your station token.
+          </p>
         </div>
 
-        <p className="text-[11px] font-semibold text-[#B5B2A7] tracking-wider uppercase">
-          DESHANN JACKSON &middot; PRIVATE TRADING DESK
-        </p>
-        <h1 className="text-2xl font-serif font-semibold text-[#FAF9F5] tracking-tight mt-1 mb-2">
-          Sign In to Trading Desk
-        </h1>
-        <p className="text-xs text-[#B5B2A7] leading-relaxed mb-6">
-          Enter your username and API token to unlock the desk. The token must match the server `API_TOKEN`.
-        </p>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-[#FAF9F5] mb-1.5">
-              Username
-            </label>
-            <input
-              type="text"
-              required
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g. deshann"
-              className="w-full px-4 py-2.5 rounded-xl bg-[#1F1E1D] border border-[#4A4743] text-sm text-[#FAF9F5] focus:outline-none focus:border-[#D97757] focus:ring-1 focus:ring-[#D97757]"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-medium text-[#FAF9F5]">
-                API Token
-              </label>
-              <button
-                type="button"
-                onClick={() => setShowToken(!showToken)}
-                className="text-[11px] text-[#B5B2A7] hover:text-[#FAF9F5]"
-              >
-                {showToken ? 'Hide' : 'Show'}
-              </button>
+        <div className="panel-elevated border border-[var(--border)] p-7 sm:p-8">
+          <div className="flex items-center justify-between mb-6">
+            <div className="w-11 h-11 rounded-2xl bg-[var(--accent)] text-[var(--text)] font-display font-bold text-xl flex items-center justify-center shadow-[var(--shadow-1)]">
+              D
             </div>
-            <input
-              type={showToken ? 'text' : 'password'}
-              required
-              autoComplete="current-password"
-              value={apiToken}
-              onChange={(e) => setApiToken(e.target.value)}
-              placeholder="Paste API_TOKEN from .env"
-              className="w-full px-4 py-2.5 rounded-xl bg-[#1F1E1D] border border-[#4A4743] text-sm text-[#FAF9F5] focus:outline-none focus:border-[#D97757] focus:ring-1 focus:ring-[#D97757]"
-            />
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-semibold border border-[rgba(134,199,154,0.35)] bg-[rgba(134,199,154,0.1)] text-[var(--gain-text)]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--gain)] animate-pulse-subtle" />
+              Desk online
+            </span>
           </div>
 
-          <div className="flex items-center justify-between text-xs text-[#B5B2A7]">
-            <label className="flex items-center gap-2 cursor-pointer">
+          <h1 className="text-xl font-display font-medium text-[var(--text)] tracking-tight mb-1">Sign in</h1>
+          <p className="text-xs text-[var(--muted)] mb-6 leading-relaxed">
+            Username plus API token that matches the server <span className="font-mono">API_TOKEN</span>.
+          </p>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-[var(--text)] mb-1.5">Username</label>
+              <input
+                type="text"
+                required
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="e.g. deshann"
+                className="desk-focus w-full px-4 py-2.5 rounded-[var(--radius-sm)] bg-[var(--surface-inset)] border border-[var(--border-strong)] text-sm text-[var(--text)] focus:border-[var(--accent)]"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-medium text-[var(--text)]">API token</label>
+                <button
+                  type="button"
+                  onClick={() => setShowToken(!showToken)}
+                  className="text-[11px] text-[var(--muted)] hover:text-[var(--text)]"
+                >
+                  {showToken ? 'Hide' : 'Show'}
+                </button>
+              </div>
+              <input
+                type={showToken ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={apiToken}
+                onChange={(e) => setApiToken(e.target.value)}
+                placeholder="Enter the API token here"
+                className="desk-focus w-full px-4 py-2.5 rounded-[var(--radius-sm)] bg-[var(--surface-inset)] border border-[var(--border-strong)] text-sm text-[var(--text)] font-mono focus:border-[var(--accent)]"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 cursor-pointer text-xs text-[var(--muted)]">
               <input
                 type="checkbox"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="rounded border-[#4A4743] bg-[#1F1E1D] text-[#D97757] focus:ring-0"
+                className="rounded border-[var(--border-strong)] bg-[var(--surface-inset)] text-[var(--accent)] focus:ring-0"
               />
               <span>Keep me signed in on this station</span>
             </label>
-          </div>
 
-          {error ? (
-            <p className="text-xs text-[#EE8A7B] bg-[#EE8A7B]/10 border border-[#EE8A7B]/30 rounded-xl px-3 py-2">
-              {error}
-            </p>
-          ) : null}
+            {error ? (
+              <p className="text-xs text-[var(--loss-text)] bg-[var(--loss-bg)] border border-[rgba(238,138,123,0.35)] rounded-[var(--radius-sm)] px-3 py-2">
+                {error}
+              </p>
+            ) : null}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full py-3 px-4 rounded-xl text-xs font-semibold bg-[#D97757] hover:bg-[#C86B4C] disabled:opacity-60 text-[#1F1E1D] transition-colors shadow-lg flex items-center justify-center gap-2 cursor-pointer mt-2"
-          >
-            <LockIcon className="w-4 h-4" />
-            {busy ? 'Verifying…' : 'Sign In to Trading Desk →'}
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={busy}
+              className="desk-focus w-full py-3 px-4 rounded-[var(--radius-sm)] text-xs font-semibold bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 text-[#1f1e1d] transition-colors flex items-center justify-center gap-2 mt-1"
+            >
+              <LockIcon className="w-4 h-4" />
+              {busy ? 'Verifying…' : 'Unlock desk'}
+            </button>
+          </form>
+        </div>
 
-        <p className="text-[11px] text-[#B5B2A7] text-center mt-6 pt-4 border-t border-[#3B3936]/60">
-          Personal workstation · API token unlock only
-        </p>
+        <p className="text-[11px] text-[var(--muted)] text-center mt-5">Personal workstation · token unlock only</p>
       </div>
     </div>
   );

@@ -40,6 +40,8 @@ downloads/
 eggs/
 .eggs/
 lib/
+!discordTradingbot/frontend/src/lib/
+!discordTradingbot/frontend/src/lib/**
 lib64/
 parts/
 sdist/

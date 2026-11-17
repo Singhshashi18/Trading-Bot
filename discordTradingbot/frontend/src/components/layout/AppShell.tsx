@@ -1,9 +1,12 @@
 'use client';
+
 import { ReactNode, useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import Sidebar from './Sidebar';
 import LoginScreen from '../LoginScreen';
 import ProtectionBanner from '../ProtectionBanner';
+import ToastHost from '../ui/ToastHost';
+import CommandPalette from '../CommandPalette';
 
 const COLLAPSE_KEY = 'alert_desk_sidebar_collapsed';
 
@@ -11,6 +14,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const { isAuthenticated, ready } = useAuth();
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
     setNavOpen(false);
@@ -24,6 +28,19 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const onKey = (e: KeyboardEvent) => {
+      const meta = e.metaKey || e.ctrlKey;
+      if (meta && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isAuthenticated]);
+
   const handleCollapsedChange = (next: boolean) => {
     setCollapsed(next);
     try {
@@ -35,7 +52,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   if (!ready) {
     return (
-      <div className="min-h-screen bg-[#1F1E1D] flex items-center justify-center text-sm text-[#B5B2A7]">
+      <div className="min-h-screen flex items-center justify-center text-sm text-[var(--muted)]">
         Checking desk session…
       </div>
     );
@@ -55,7 +72,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         />
       )}
       <div
-        className={`fixed inset-y-0 left-0 z-40 transform transition-transform lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 transform transition-transform duration-200 lg:static lg:translate-x-0 ${
           navOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -63,24 +80,35 @@ export default function AppShell({ children }: { children: ReactNode }) {
           onNavigate={() => setNavOpen(false)}
           collapsed={navOpen ? false : collapsed}
           onCollapsedChange={handleCollapsedChange}
+          onOpenPalette={() => setPaletteOpen(true)}
         />
       </div>
       <div className="flex-1 min-w-0 overflow-y-auto">
-        <div className="lg:hidden sticky top-0 z-20 flex items-center justify-between gap-3 px-4 py-3 border-b border-[#3B3936] bg-[#1F1E1D]/95 backdrop-blur">
+        <div className="lg:hidden sticky top-0 z-20 flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--border)] bg-[rgba(26,25,24,0.92)] backdrop-blur">
           <button
             onClick={() => setNavOpen(true)}
-            className="px-3 py-1.5 rounded-lg border border-[#3B3936] text-xs text-[#FAF9F5]"
+            className="desk-focus px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border)] text-xs text-[var(--text)]"
           >
             Menu
           </button>
-          <span className="text-sm font-serif text-[#FAF9F5]">Alert Desk</span>
-          <span className="w-14" />
+          <span className="text-sm font-display text-[var(--text)]">Alert Desk</span>
+          <button
+            onClick={() => setPaletteOpen(true)}
+            className="desk-focus text-[10px] text-[var(--muted)] px-2 py-1 rounded border border-[var(--border)]"
+          >
+            ⌘K
+          </button>
         </div>
-        <main className="max-w-[1280px] mx-auto p-6 sm:p-8 lg:p-10">
+        <main
+          className="max-w-[1280px] mx-auto"
+          style={{ padding: 'var(--space-page)' }}
+        >
           <ProtectionBanner />
           {children}
         </main>
       </div>
+      <ToastHost />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   );
 }

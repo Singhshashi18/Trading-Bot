@@ -1,4 +1,5 @@
 'use client';
+
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '../context/AuthContext';
@@ -21,12 +22,12 @@ export default function ProtectionBanner() {
   if (!softwareOnly) return null;
 
   return (
-    <div className="mb-4 rounded-xl border border-[#E8C98A]/40 bg-[#3A3220]/80 px-3 py-2 text-[11px] text-[#E8C98A] flex flex-wrap items-center justify-between gap-2">
+    <div className="mb-4 rounded-[var(--radius-sm)] border border-[rgba(232,201,138,0.4)] bg-[var(--warn-bg)] px-3 py-2 text-[11px] text-[var(--warn-text)] flex flex-wrap items-center justify-between gap-2">
       <span>
         Protection degraded: stops are <strong>software-only</strong> (polling). If this process or broker API dies,
         positions are unprotected until restart.
       </span>
-      <Link href="/health" className="underline hover:text-[#FAF9F5]">
+      <Link href="/health" className="underline hover:text-[var(--text)]">
         Health
       </Link>
     </div>
