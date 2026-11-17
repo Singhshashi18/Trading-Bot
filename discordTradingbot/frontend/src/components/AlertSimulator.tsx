@@ -32,6 +32,7 @@ export default function AlertSimulator({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           source: 'discord',

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {usePagedResource} from '../../hooks/usePagedResource';
 import Pagination from '../../components/shared/Pagination';
 import {Position, money} from '../../lib/types';
+import {authHeaders} from '../../lib/auth';
 import PageHeader from '../../components/layout/PageHeader';
 
 interface PositionData {
@@ -35,7 +36,7 @@ export default function PositionsPage() {
     setBusy(true); setToast(null);
     try {
       const response = await fetch('/api/positions/action', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
+        method: 'POST', headers: {'Content-Type': 'application/json', ...authHeaders()},
         body: JSON.stringify({action: actionKey, contract: position.contract, symbol: position.contract.symbol, raw_text: `Dashboard ${label}`}),
       });
       if (!response.ok) throw new Error(`Instruction failed (HTTP ${response.status}).`);

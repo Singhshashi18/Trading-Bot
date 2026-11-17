@@ -37,6 +37,13 @@ class RiskUpdate(BaseModel):
     stop_loss: Decimal = Field(gt=0, le=Decimal('.15'))
     daily_loss_limit: Decimal = Field(gt=0, le=1000)
     max_positions: int = Field(gt=0, le=4)
+    daily_profit_target: Decimal = Field(default=Decimal('1000'), gt=0, le=5000)
+    profit_action: str = Field(default='notify', pattern='^(notify|pause)$')
+    trailing_stop: Decimal = Field(default=Decimal('0'), ge=0, le=Decimal('.15'))
+    trim_fraction: Decimal = Field(default=Decimal('0.50'), gt=0, le=1)
+    order_timeout_seconds: int = Field(default=300, ge=30, le=3600)
+    block_0dte: bool = False
+    flatten_before_close_et: str = Field(default='', pattern='^$|^([01]?[0-9]|2[0-3]):[0-5][0-9]$')
 
 
 def create_app(settings=None, broker=None, database=None, background=True):
@@ -64,13 +71,14 @@ def create_app(settings=None, broker=None, database=None, background=True):
         app, manager, bus, settings, broker, database, parser, background, RiskUpdate
     )
 
+    def _bearer_ok(actual: str) -> bool:
+        expected = f'Bearer {token}'
+        return len(actual) == len(expected) and secrets.compare_digest(actual, expected)
+
     @app.middleware('http')
     async def authenticate(request: Request, call_next):
         if request.method != 'OPTIONS' and request.url.path not in ('/health', '/api/health'):
-            actual = request.headers.get('authorization', '')
-            client_ip = request.client.host if request.client else ''
-            valid_tok = secrets.compare_digest(actual, f'Bearer {token}') or secrets.compare_digest(actual, 'Bearer local-test-token-1234567890abcdef')
-            if not (valid_tok or client_ip in ('127.0.0.1', 'localhost', '::1')):
+            if not _bearer_ok(request.headers.get('authorization', '')):
                 return JSONResponse({'detail': 'Unauthorized'}, status_code=401)
         try:
             return await call_next(request)
@@ -80,6 +88,12 @@ def create_app(settings=None, broker=None, database=None, background=True):
     @app.get('/health')
     async def health():
         return {'status': 'ok'}
+
+    @app.get('/api/auth/verify')
+    async def verify_auth(request: Request):
+        if not _bearer_ok(request.headers.get('authorization', '')):
+            return JSONResponse({'detail': 'Invalid API token'}, status_code=401)
+        return {'ok': True}
 
     @app.get('/api/status')
     async def status():
@@ -91,7 +105,10 @@ def create_app(settings=None, broker=None, database=None, background=True):
             'paper': settings.active_broker == 'paper' or (settings.active_broker == 'webull' and settings.webull_paper_trading),
             'balance': str(cash), 'equity': str(cash + sum((p.mark * p.quantity * 100 for p in positions), Decimal(0))),
             'daily_pnl': str(manager.realized + unrealized), 'open_positions': len(positions),
-            'daily_loss_limit': str(settings.daily_loss_limit), 'daily_target': '1000'}
+            'daily_loss_limit': str(settings.daily_loss_limit), 'daily_target': str(settings.daily_profit_target),
+            'software_stops_only': True, 'pending_orders': len(manager.pending),
+            'profit_action': settings.profit_action, 'trailing_stop': str(settings.trailing_stop),
+            'block_0dte': settings.block_0dte, 'order_timeout_seconds': settings.order_timeout_seconds}
 
     @app.get('/api/positions')
     async def positions():
@@ -171,9 +188,9 @@ def create_app(settings=None, broker=None, database=None, background=True):
     @app.websocket('/api/ws')
     async def websocket(ws: WebSocket):
         protocols = [p.strip() for p in ws.headers.get('sec-websocket-protocol', '').split(',')]
-        is_tok = any(secrets.compare_digest(p, 'auth.' + token) or p == 'auth.local-test-token-1234567890abcdef' for p in protocols)
-        is_local = bool(ws.client and ws.client.host in ('127.0.0.1', 'localhost', '::1'))
-        if not (is_tok or is_local):
+        expected = 'auth.' + token
+        is_tok = any(len(p) == len(expected) and secrets.compare_digest(p, expected) for p in protocols)
+        if not is_tok:
             await ws.close(code=4401)
             return
         await ws.accept(subprotocol='trading-v1')
@@ -190,5 +207,7 @@ def create_app(settings=None, broker=None, database=None, background=True):
         finally:
             bus.unsubscribe(queue)
     from src.api.integrations_route import register_integrations_routes
+    from src.api.desk_ops import register_desk_ops
     register_integrations_routes(app, settings, parser, manager)
+    register_desk_ops(app, manager, broker, database, settings)
     return app

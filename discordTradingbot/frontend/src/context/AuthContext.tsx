@@ -1,5 +1,13 @@
 'use client';
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import {
+  clearSession,
+  displayNameFor,
+  persistSession,
+  readStoredToken,
+  readStoredUsername,
+  verifyApiToken,
+} from '../lib/auth';
 
 interface User {
   username: string;
@@ -9,72 +17,87 @@ interface User {
 
 interface AuthContextType {
   isAuthenticated: boolean;
+  ready: boolean;
   user: User | null;
-  login: (username?: string) => void;
+  token: string;
+  login: (username: string, token: string, remember?: boolean) => Promise<void>;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextType>({
   isAuthenticated: false,
+  ready: false,
   user: null,
-  login: () => {},
+  token: '',
+  login: async () => {},
   logout: () => {},
 });
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
-  const [user, setUser] = useState<User | null>({
-    username: 'deshann',
-    name: 'Deshann Jackson',
+function buildUser(username: string): User {
+  return {
+    username: username.trim() || 'deshann',
+    name: displayNameFor(username),
     role: 'Principal Trader',
-  });
+  };
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [token, setToken] = useState('');
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem('alertdesk_session');
-      if (stored === 'unauthenticated') {
-        setIsAuthenticated(false);
-        setUser(null);
-      } else {
-        setIsAuthenticated(true);
-        setUser({
-          username: 'deshann',
-          name: 'Deshann Jackson',
-          role: 'Principal Trader',
-        });
+    let active = true;
+    const restore = async () => {
+      try {
+        const savedToken = readStoredToken();
+        const savedUser = readStoredUsername() || 'deshann';
+        if (savedToken.length >= 16 && (await verifyApiToken(savedToken))) {
+          if (!active) return;
+          setToken(savedToken);
+          setUser(buildUser(savedUser));
+          setIsAuthenticated(true);
+        } else {
+          clearSession();
+        }
+      } catch {
+        clearSession();
+      } finally {
+        if (active) setReady(true);
       }
-    } catch {
-      // In SSR or storage restricted environments, default to authenticated
-      setIsAuthenticated(true);
-    }
+    };
+    void restore();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const login = (username = 'deshann') => {
-    setIsAuthenticated(true);
-    setUser({
-      username: username || 'deshann',
-      name: 'Deshann Jackson',
-      role: 'Principal Trader',
-    });
-    try {
-      localStorage.setItem('alertdesk_session', 'authenticated');
-    } catch {
-      /* ignore */
+  const login = async (username: string, apiToken: string, remember = true) => {
+    const cleanedToken = apiToken.trim();
+    const cleanedUser = username.trim() || 'deshann';
+    if (cleanedToken.length < 16) {
+      throw new Error('API token must be at least 16 characters');
     }
+    const ok = await verifyApiToken(cleanedToken);
+    if (!ok) {
+      throw new Error('Invalid API token');
+    }
+    persistSession(cleanedUser, cleanedToken, remember);
+    setToken(cleanedToken);
+    setUser(buildUser(cleanedUser));
+    setIsAuthenticated(true);
   };
 
   const logout = () => {
-    setIsAuthenticated(false);
+    clearSession();
+    setToken('');
     setUser(null);
-    try {
-      localStorage.setItem('alertdesk_session', 'unauthenticated');
-    } catch {
-      /* ignore */
-    }
+    setIsAuthenticated(false);
   };
 
   return (
-    <AuthContext.Provider value={{ isAuthenticated, user, login, logout }}>
+    <AuthContext.Provider value={{ isAuthenticated, ready, user, token, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
@@ -83,4 +106,3 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 export function useAuth() {
   return useContext(AuthContext);
 }
-

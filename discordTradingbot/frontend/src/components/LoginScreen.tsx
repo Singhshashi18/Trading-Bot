@@ -6,13 +6,23 @@ import { LockIcon } from './Icons';
 export default function LoginScreen() {
   const { login } = useAuth();
   const [username, setUsername] = useState('deshann');
-  const [password, setPassword] = useState('trading2026');
-  const [showPassword, setShowPassword] = useState(false);
+  const [apiToken, setApiToken] = useState('');
+  const [showToken, setShowToken] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    login(username.trim() || 'deshann');
+    setError('');
+    setBusy(true);
+    try {
+      await login(username.trim() || 'deshann', apiToken, rememberMe);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign-in failed');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -35,17 +45,18 @@ export default function LoginScreen() {
           Sign In to Trading Desk
         </h1>
         <p className="text-xs text-[#B5B2A7] leading-relaxed mb-6">
-          Access your automated Discord trade alert monitor, Webull execution engine, and real-time risk controls.
+          Enter your username and API token to unlock the desk. The token must match the server `API_TOKEN`.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-[#FAF9F5] mb-1.5">
-              Account Username
+              Username
             </label>
             <input
               type="text"
               required
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="e.g. deshann"
@@ -56,22 +67,23 @@ export default function LoginScreen() {
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-medium text-[#FAF9F5]">
-                Account Passcode
+                API Token
               </label>
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
+                onClick={() => setShowToken(!showToken)}
                 className="text-[11px] text-[#B5B2A7] hover:text-[#FAF9F5]"
               >
-                {showPassword ? 'Hide' : 'Show'}
+                {showToken ? 'Hide' : 'Show'}
               </button>
             </div>
             <input
-              type={showPassword ? 'text' : 'password'}
+              type={showToken ? 'text' : 'password'}
               required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter passcode"
+              autoComplete="current-password"
+              value={apiToken}
+              onChange={(e) => setApiToken(e.target.value)}
+              placeholder="Paste API_TOKEN from .env"
               className="w-full px-4 py-2.5 rounded-xl bg-[#1F1E1D] border border-[#4A4743] text-sm text-[#FAF9F5] focus:outline-none focus:border-[#D97757] focus:ring-1 focus:ring-[#D97757]"
             />
           </div>
@@ -88,27 +100,26 @@ export default function LoginScreen() {
             </label>
           </div>
 
-          <button
-            type="submit"
-            className="w-full py-3 px-4 rounded-xl text-xs font-semibold bg-[#D97757] hover:bg-[#C86B4C] text-[#1F1E1D] transition-colors shadow-lg flex items-center justify-center gap-2 cursor-pointer mt-2"
-          >
-            <LockIcon className="w-4 h-4" /> Sign In to Trading Desk &rarr;
-          </button>
+          {error ? (
+            <p className="text-xs text-[#EE8A7B] bg-[#EE8A7B]/10 border border-[#EE8A7B]/30 rounded-xl px-3 py-2">
+              {error}
+            </p>
+          ) : null}
 
           <button
-            type="button"
-            onClick={() => login('deshann')}
-            className="w-full py-2.5 px-3 rounded-xl text-xs font-semibold text-[#FAF9F5] bg-[#2F2D2A] hover:bg-[#3B3936] border border-[#4A4743] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            type="submit"
+            disabled={busy}
+            className="w-full py-3 px-4 rounded-xl text-xs font-semibold bg-[#D97757] hover:bg-[#C86B4C] disabled:opacity-60 text-[#1F1E1D] transition-colors shadow-lg flex items-center justify-center gap-2 cursor-pointer mt-2"
           >
-            ⚡ 1-Click Access (Deshann Jackson)
+            <LockIcon className="w-4 h-4" />
+            {busy ? 'Verifying…' : 'Sign In to Trading Desk →'}
           </button>
         </form>
 
         <p className="text-[11px] text-[#B5B2A7] text-center mt-6 pt-4 border-t border-[#3B3936]/60">
-          Protected workstation &middot; End-to-end encrypted local execution
+          Personal workstation · API token unlock only
         </p>
       </div>
     </div>
   );
 }
-

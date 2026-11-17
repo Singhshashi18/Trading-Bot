@@ -1,9 +1,12 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { clearSession, persistSession, readStoredUsername } from '../lib/auth';
 import type { Position, RiskConfig, Status, Trade, TradingEvent } from '../lib/types';
 
 export function useTradingDesk() {
-  const [token, setToken] = useState('');
+  const auth = useAuth();
+  const [token, setToken] = useState(auth.token);
   const [status, setStatus] = useState<Status | null>(null);
   const [positions, setPositions] = useState<Position[]>([]);
   const [trades, setTrades] = useState<Trade[]>([]);
@@ -17,21 +20,16 @@ export function useTradingDesk() {
   const busyRef = useRef(false);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('trading_desk_token');
-      if (saved && saved.length >= 16) {
-        setToken(saved);
-      }
-    }
-  }, []);
+    if (auth.token) setToken(auth.token);
+  }, [auth.token]);
 
   const setDeskToken = (newToken: string) => {
     setToken(newToken);
     if (typeof window !== 'undefined') {
       if (newToken) {
-        localStorage.setItem('trading_desk_token', newToken);
+        persistSession(readStoredUsername() || 'deshann', newToken, true);
       } else {
-        localStorage.removeItem('trading_desk_token');
+        clearSession();
       }
     }
   };
@@ -152,7 +150,10 @@ export function useTradingDesk() {
     }
   };
 
-  const logout = () => setDeskToken('');
+  const logout = () => {
+    setDeskToken('');
+    auth.logout();
+  };
 
   return {
     token,

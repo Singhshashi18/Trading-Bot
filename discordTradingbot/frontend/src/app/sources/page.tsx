@@ -1,105 +1,85 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import PageHeader from '../../components/layout/PageHeader';
 import StatusChip from '../../components/shared/StatusChip';
+import { useAuth } from '../../context/AuthContext';
+import { authHeaders } from '../../lib/auth';
+
+type Health = {
+  discord: {
+    channel_id: string | null;
+    mode: string;
+    user_token_configured: boolean;
+    bot_token_configured: boolean;
+    compliance_note: string;
+  };
+  active_broker: string;
+  paper: boolean;
+  webull_configured: boolean;
+  state: string;
+};
 
 export default function SourcesPage() {
-  const [selectedMethod, setSelectedMethod] = useState<'bot' | 'follow' | 'import'>('bot');
+  const { token } = useAuth();
+  const [health, setHealth] = useState<Health | null>(null);
+  const [error, setError] = useState('');
 
-  const methods = [
-    {
-      id: 'bot' as const,
-      title: 'Discord bot',
-      desc: 'A server admin adds the bot to the alert channel. Real-time, no delay.',
-      liveNote: 'Live: the bot reads one channel through Discord gateway / poller bridge. Active on yami server #general.',
-    },
-    {
-      id: 'follow' as const,
-      title: 'Follow into own server',
-      desc: 'For announcement channels that allow following into a server you control.',
-      liveNote: 'Forward announcements directly to your private Discord server where bot has admin rights.',
-    },
-    {
-      id: 'import' as const,
-      title: 'Import export file',
-      desc: 'Upload a chat export (JSON) to replay past alerts for testing.',
-      liveNote: 'Load DiscordChatExporter JSON files to replay 20-30 past alerts without touching live markets.',
-    },
-  ];
-
-  const currentMethod = methods.find((m) => m.id === selectedMethod) || methods[0];
+  useEffect(() => {
+    if (!token) return;
+    fetch('/api/health/desk', { headers: authHeaders(token), cache: 'no-store' })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`Health failed (HTTP ${r.status})`);
+        return r.json();
+      })
+      .then(setHealth)
+      .catch((e) => setError(e instanceof Error ? e.message : 'Load failed'));
+  }, [token]);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Alert sources"
-        subtitle="Where alerts come from, and the connections the bot depends on."
+        subtitle="Live connection status for Discord capture and broker — no hardcoded channel IDs."
+        statusChip={health?.state || 'Loading…'}
       />
-
-      <div className="bg-[#262523] border border-[#3B3936] rounded-2xl p-6 shadow-sm">
-        <h2 className="text-base font-serif font-medium text-[#FAF9F5] mb-4">How alerts arrive</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-          {methods.map((m) => {
-            const isSelected = selectedMethod === m.id;
-            return (
-              <button
-                key={m.id}
-                onClick={() => setSelectedMethod(m.id)}
-                className={`p-4 rounded-xl text-left border transition-all cursor-pointer ${
-                  isSelected
-                    ? 'border-[#D97757] bg-[#2F2D2A]'
-                    : 'border-[#3B3936] bg-[#1F1E1D]/50 hover:bg-[#2F2D2A]/40'
-                }`}
-              >
-                <h3 className="text-sm font-semibold text-[#FAF9F5] mb-1.5">{m.title}</h3>
-                <p className="text-xs text-[#B5B2A7] leading-relaxed">{m.desc}</p>
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-xs text-[#B5B2A7] pt-3 border-t border-[#3B3936]/60">
-          {currentMethod.liveNote}
+      {error && (
+        <p role="alert" className="text-xs text-[#EE8A7B]">
+          {error}
         </p>
-      </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-[#262523] border border-[#3B3936] rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-[#262523] border border-[#3B3936] rounded-2xl p-5">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-[#FAF9F5]">Alert channel</h3>
-            <StatusChip status="Connected" />
+            <h3 className="text-sm font-semibold text-[#FAF9F5]">Discord capture</h3>
+            <StatusChip status={health?.discord.mode !== 'none' ? 'Connected' : 'Not set up'} />
           </div>
-          <p className="text-xs text-[#B5B2A7] mb-3">Monitoring yami server #general</p>
-          <span className="text-xs font-mono text-[#FAF9F5]">Channel ID: 1567139100254019667</span>
+          <p className="text-xs text-[#B5B2A7] mb-2">Mode: {health?.discord.mode || '—'}</p>
+          <p className="text-xs font-mono text-[#FAF9F5]">Channel: {health?.discord.channel_id || 'not configured'}</p>
+          <p className="text-[11px] text-[#B5B2A7] mt-2">
+            User token: {health?.discord.user_token_configured ? 'set' : 'no'} · Bot token:{' '}
+            {health?.discord.bot_token_configured ? 'set' : 'no'}
+          </p>
         </div>
+        <div className="bg-[#262523] border border-[#3B3936] rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-sm font-semibold text-[#FAF9F5]">Broker</h3>
+            <StatusChip status={health?.webull_configured || health?.active_broker === 'paper' ? 'Connected' : 'Not set up'} />
+          </div>
+          <p className="text-xs text-[#B5B2A7]">
+            {health?.active_broker?.toUpperCase() || '—'} · {health?.paper ? 'Paper / sandbox path' : 'Live path'}
+          </p>
+        </div>
+      </div>
 
-        <div className="bg-[#262523] border border-[#3B3936] rounded-2xl p-5 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-[#FAF9F5]">Broker API (paper)</h3>
-            <StatusChip status="Connected" />
-          </div>
-          <p className="text-xs text-[#B5B2A7] mb-3">Webull test environment. Last sync 12s ago.</p>
-          <span className="text-xs font-mono text-[#FAF9F5]">App key: &bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;3f9a</span>
-        </div>
-
-        <div className="bg-[#262523] border border-[#3B3936] rounded-2xl p-5 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-[#FAF9F5]">OpenAI</h3>
-            <StatusChip status="Connected" />
-          </div>
-          <p className="text-xs text-[#B5B2A7] mb-3">Used only for alerts the rules cannot read.</p>
-          <span className="text-xs font-mono text-[#FAF9F5]">API key: &bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;c41d</span>
-        </div>
-
-        <div className="bg-[#262523] border border-[#3B3936] rounded-2xl p-5 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold text-[#FAF9F5]">Notifications</h3>
-            <StatusChip status="Not set up" />
-          </div>
-          <p className="text-xs text-[#B5B2A7] mb-3">Choose Discord webhook or Telegram.</p>
-          <span className="text-xs font-mono text-[#B5B2A7]">Webhook: not set</span>
-        </div>
+      <div className="rounded-2xl border border-[#E8C98A]/35 bg-[#3A3220]/50 p-4 text-xs text-[#E8C98A] space-y-2">
+        <p className="font-semibold">Compliance note</p>
+        <p>{health?.discord.compliance_note || 'Prefer official Discord bot or client-operated bridge.'}</p>
+        <p>
+          Capture options: (1) server bot with admin invite, (2) announcement follow into your server, (3) ChatExporter /
+          bridge import for replay. Personal user-token scrape works for non-admin rooms but risks Discord ToS.
+        </p>
       </div>
     </div>
   );
 }
-

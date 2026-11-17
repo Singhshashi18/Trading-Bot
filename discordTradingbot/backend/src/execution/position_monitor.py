@@ -1,5 +1,7 @@
 import json
-from decimal import Decimal
+from datetime import datetime, timezone
+from decimal import Decimal, ROUND_FLOOR
+from zoneinfo import ZoneInfo
 from src.parsers.chain_validator import validate_contract
 from src.risk.risk_manager import BotState
 
@@ -7,12 +9,28 @@ from src.risk.risk_manager import BotState
 class PositionMonitor:
     @staticmethod
     async def sync_pending(manager):
+        timeout = int(getattr(manager.risk.settings, 'order_timeout_seconds', 300) or 300)
+        now = datetime.now(timezone.utc)
         for order_id in list(manager.pending):
             try:
+                placed = getattr(manager, 'pending_since', {}).get(order_id)
+                if placed and (now - placed).total_seconds() >= timeout:
+                    try:
+                        result = await manager.broker.cancel_order(order_id)
+                        await manager._record_fill(result)
+                        manager.pending.pop(order_id, None)
+                        if hasattr(manager, 'pending_since'):
+                            manager.pending_since.pop(order_id, None)
+                        await manager.audit('ORDER_TIMEOUT_CANCEL', json.dumps({'id': order_id, 'timeout': timeout}))
+                        continue
+                    except Exception:
+                        await manager.audit('ORDER_TIMEOUT_CANCEL_FAILED', order_id)
                 order = await manager.broker.get_order(order_id)
                 await manager._record_fill(order)
                 if order.status in ('FILLED', 'CANCELLED', 'REJECTED'):
                     del manager.pending[order_id]
+                    if hasattr(manager, 'pending_since'):
+                        manager.pending_since.pop(order_id, None)
                     await manager.audit('ORDER_ACK', json.dumps({'id': order.id, 'client_order_id': order.request.client_order_id, 'status': order.status}))
             except Exception:
                 if manager.risk.state in (BotState.RUNNING, BotState.PAUSED):
@@ -20,22 +38,53 @@ class PositionMonitor:
                 await manager.audit('MONITOR_FAILED', f'Order status unavailable: {order_id}')
 
     @classmethod
+    async def maybe_flatten_for_close(cls, manager):
+        stamp = (getattr(manager.risk.settings, 'flatten_before_close_et', '') or '').strip()
+        if not stamp or not manager.positions:
+            return
+        try:
+            hour, minute = [int(x) for x in stamp.split(':')]
+            now_et = datetime.now(ZoneInfo('America/New_York'))
+            if (now_et.hour, now_et.minute) < (hour, minute):
+                return
+            for key, position in list(manager.positions.items()):
+                try:
+                    await manager._sell(position, position.quantity)
+                    await manager.audit('EOD_FLATTEN', key)
+                except Exception:
+                    await manager.audit('EOD_FLATTEN_FAILED', key)
+        except Exception:
+            await manager.audit('EOD_FLATTEN_FAILED', 'Invalid flatten_before_close_et or timezone')
+
+    @classmethod
     async def monitor(cls, manager):
         async with manager._lock:
             await cls.sync_pending(manager)
+            await cls.maybe_flatten_for_close(manager)
             quoted = set()
+            trailing = Decimal(getattr(manager.risk.settings, 'trailing_stop', 0) or 0)
             for key, position in list(manager.positions.items()):
                 try:
                     quote = validate_contract(position.contract, [await manager.broker.get_quote(position.contract)],
                         max_spread=Decimal(1), max_age=manager.risk.settings.effective_max_quote_age())
                     position.mark = quote.bid
+                    if trailing > 0 and position.mark > 0:
+                        trail = position.mark * (1 - trailing)
+                        position.stop_price = max(position.stop_price, trail)
                     quoted.add(key)
                 except Exception:
                     if manager.risk.state in (BotState.RUNNING, BotState.PAUSED):
                         manager.risk.state = BotState.RECONCILIATION_REQUIRED
                     await manager.audit('MONITOR_FAILED', f'Quote unavailable: {key}; other positions still monitored')
             await manager.refresh_realized()
+            prior = manager.risk.state
             await manager.update_risk()
+            if prior == BotState.RUNNING and manager.risk.state == BotState.PAUSED and getattr(manager.risk.settings, 'profit_action', 'notify') == 'pause':
+                await manager.audit('PROFIT_TARGET_PAUSE', str(manager.risk.settings.daily_profit_target))
+                await manager.notify('trim', f'Daily profit target reached; entries paused')
+            elif prior == BotState.RUNNING and manager.risk.state == BotState.PAUSED_CIRCUIT_BREAKER:
+                await manager.notify('circuit', 'Daily loss limit reached; entries halted')
+            trim_fraction = Decimal(getattr(manager.risk.settings, 'trim_fraction', Decimal('0.50')) or Decimal('0.50'))
             for key, position in list(manager.positions.items()):
                 if key not in quoted:
                     continue
@@ -49,6 +98,8 @@ class PositionMonitor:
                             await manager._record_fill(result)
                             if result.status in ('CANCELLED', 'FILLED', 'REJECTED'):
                                 manager.pending.pop(pending.id, None)
+                                if hasattr(manager, 'pending_since'):
+                                    manager.pending_since.pop(pending.id, None)
                                 await manager.audit('ORDER_ACK', json.dumps({'id': result.id, 'client_order_id': result.request.client_order_id, 'status': result.status}))
                         except Exception:
                             await manager.audit('EXIT_FAILED', f'Cannot resolve residual order: {pending.id}')
@@ -64,7 +115,9 @@ class PositionMonitor:
                         await manager._sell(position, position.quantity)
                         await manager.notify('trim', f'Final target exit submitted: {key}')
                     elif position.stage == 0 and position.mark >= levels['target1']:
-                        await manager._sell(position, max(1, position.quantity // 2))
+                        qty = max(1, int((Decimal(position.quantity) * trim_fraction).to_integral_value(rounding=ROUND_FLOOR)))
+                        qty = min(qty, position.quantity)
+                        await manager._sell(position, qty)
                         await manager.notify('trim', f'First target trim submitted: {key}')
                 except Exception:
                     if manager.risk.state in (BotState.RUNNING, BotState.PAUSED):

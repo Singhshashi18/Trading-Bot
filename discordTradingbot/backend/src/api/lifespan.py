@@ -12,6 +12,7 @@ from src.execution.reconciler import Reconciler
 from src.models.db_models import AuditLog, TradeRow
 from src.risk.risk_manager import BotState
 from src.history import current_alert_id
+from src.explanations import humanize_alert_note
 
 
 def build_lifespan(app, manager, bus, settings, broker, database, parser, background, risk_update_model):
@@ -47,6 +48,13 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
                 signal = await parser.parse(alert.raw_text, alert.timestamp)
                 if signal is None:
                     raise ValueError('No unambiguous actionable signal')
+                if getattr(settings, 'block_0dte', False) and signal.contract and signal.contract.expiry:
+                    from zoneinfo import ZoneInfo
+                    today_et = datetime.now(ZoneInfo('America/New_York')).date()
+                    exp = signal.contract.expiry
+                    exp_day = exp.date() if hasattr(exp, 'date') else exp
+                    if exp_day == today_et:
+                        raise ValueError('0DTE entries blocked by policy')
                 sym = signal.contract.symbol if signal.contract else ''
                 strike = f" {signal.contract.strike}" if signal.contract and signal.contract.strike else ''
                 cp = 'C' if signal.contract and str(signal.contract.contract_type).upper().endswith('CALL') else ('P' if signal.contract else '')
@@ -65,13 +73,14 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
                 await bus.publish('ALERT_EXECUTED', {'id': alert_id, 'result': result.model_dump(mode='json') if hasattr(result, 'model_dump') else result})
             except Exception as exc:
                 detail = str(exc) if isinstance(exc, ValueError) else 'Execution failed; inspect audit logs'
+                note = humanize_alert_note(detail)
                 state = ('Review required' if manager.risk.state == BotState.RECONCILIATION_REQUIRED or not isinstance(exc, ValueError) else
                          'Ignored' if 'No unambiguous' in detail else 'Rejected')
                 event = 'ALERT_REVIEW_REQUIRED' if state == 'Review required' else 'ALERT_REJECTED'
                 try:
-                    await app.state.history.update_alert(alert_id, state, detail)
+                    await app.state.history.update_alert(alert_id, state, note)
                     await manager.audit(event, detail)
-                    await bus.publish(event, {'id': alert_id, 'reason': detail})
+                    await bus.publish(event, {'id': alert_id, 'reason': note, 'engine_reason': detail})
                 except Exception:
                     uncertain.add(alert_id)
                     manager.risk.state = BotState.RECONCILIATION_REQUIRED

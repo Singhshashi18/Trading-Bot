@@ -35,6 +35,8 @@ export default function StatusChip({ status }: StatusChipProps) {
       style = 'bg-[#3A2220] text-[#F4A99C] border-[#EE8A7B]/40';
       break;
     case 'working':
+    case 'partial':
+    case 'pending':
     case 'waiting for access':
     case 'not set up':
       style = 'bg-[#3A3220] text-[#E8C98A] border-[#E8C98A]/40';

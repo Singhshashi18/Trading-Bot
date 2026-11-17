@@ -1,5 +1,6 @@
 'use client';
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {authHeaders} from '../lib/auth';
 
 export type Page<T> = {items: T[]; total: number; limit: number; offset: number; snapshot: string | null};
 export function usePagedResource<T>(resource: string, filter = '') {
@@ -25,7 +26,11 @@ export function usePagedResource<T>(resource: string, filter = '') {
         const params = new URLSearchParams(filter);
         params.set('limit', '20'); params.set('offset', String(offset));
         if (offset > 0 && snapshot.current.value) params.set('snapshot', snapshot.current.value);
-        const response = await fetch(`/api/pages/${resource}?${params}`, {signal: controller.signal, cache: 'no-store'});
+        const response = await fetch(`/api/pages/${resource}?${params}`, {
+          signal: controller.signal,
+          cache: 'no-store',
+          headers: authHeaders(),
+        });
         if (!response.ok) throw new Error(response.status === 409 ? 'This page expired. Refresh to load current records.' : `Unable to load records (HTTP ${response.status}).`);
         const page: Page<T> = await response.json();
         if (!Array.isArray(page.items) || !Number.isInteger(page.total) || page.total < 0) throw new Error('Invalid page response.');

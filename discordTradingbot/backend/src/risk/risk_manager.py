@@ -25,8 +25,14 @@ class RiskManager:
     def update_pnl(self, realized, unrealized):
         if self.state == BotState.EMERGENCY_STOP:
             return self.state
-        if Decimal(realized) + Decimal(unrealized) <= -self.settings.daily_loss_limit:
+        pnl = Decimal(realized) + Decimal(unrealized)
+        if pnl <= -self.settings.daily_loss_limit:
             self.state = BotState.PAUSED_CIRCUIT_BREAKER
+        elif (pnl >= getattr(self.settings, 'daily_profit_target', Decimal('1000'))
+              and getattr(self.settings, 'profit_action', 'notify') == 'pause'
+              and self.state == BotState.RUNNING):
+            self.state = BotState.PAUSED
+            self.manual_pause = True
         return self.state
 
     def set_paused(self, paused, reset_latch=False):

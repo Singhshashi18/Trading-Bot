@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     discord_alert_channel_id: str = ''
     scrape_interval_seconds: int = Field(default=15, gt=2, le=300)
     max_alert_age_seconds: int = Field(default=3600, gt=10, le=86400)
+    daily_profit_target: Decimal = Field(default=Decimal('1000'), gt=0, le=5000)
+    profit_action: Literal['notify', 'pause'] = 'notify'
+    trailing_stop: Decimal = Field(default=Decimal('0'), ge=0, le=Decimal('0.15'))
+    trim_fraction: Decimal = Field(default=Decimal('0.50'), gt=0, le=1)
+    order_timeout_seconds: int = Field(default=300, ge=30, le=3600)
+    block_0dte: bool = False
+    flatten_before_close_et: str = ''  # HH:MM Eastern, empty disables
 
     def effective_max_quote_age(self) -> int:
         if self.active_broker == 'paper' or (self.active_broker == 'webull' and self.webull_paper_trading):

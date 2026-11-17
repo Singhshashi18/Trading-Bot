@@ -20,6 +20,7 @@ class OrderManager:
         self.positions = {}
         self.realized = Decimal(0)
         self.pending = {}
+        self.pending_since = {}
         self._recorded = set()
         self._fills = {}
         self._lock = asyncio.Lock()
@@ -96,6 +97,7 @@ class OrderManager:
             order = await self.broker.place_limit_order(request)
             if order.status in ('PENDING', 'PARTIAL'):
                 self.pending[order.id] = order
+                self.pending_since[order.id] = datetime.now(timezone.utc)
             await self._record_fill(order)
             await self.audit('ORDER_ACK', json.dumps({'id': order.id, 'client_order_id': request.client_order_id, 'status': order.status}))
             return order
