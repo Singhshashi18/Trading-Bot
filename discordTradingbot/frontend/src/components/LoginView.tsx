@@ -14,7 +14,8 @@ export default function LoginView({ onConnect }: LoginViewProps) {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const tokenToUse = customToken.trim() || 'local-test-token-1234567890abcdef';
+    const tokenToUse = customToken.trim();
+    if (!tokenToUse) return;
     onConnect(tokenToUse);
   };
 
