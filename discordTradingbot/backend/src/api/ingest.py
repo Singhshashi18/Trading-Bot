@@ -1,4 +1,5 @@
 """Single-process ingestion seam. Consumers drain app.state.ingestion."""
+import inspect
 import hashlib
 import json
 import time
@@ -66,6 +67,11 @@ class IngestionQueue:
         return self._queue.get_nowait()
 
 
+async def submit_alert(ingestion, alert):
+    result = ingestion.submit(alert)
+    return await result if inspect.isawaitable(result) else result
+
+
 def create_app(ingestion=None):
     app = FastAPI(title='Discord Alert Ingestion')
     app.state.ingestion = ingestion if ingestion is not None else IngestionQueue()
@@ -73,8 +79,9 @@ def create_app(ingestion=None):
                        allow_methods=['POST'], allow_headers=['Content-Type', 'Authorization'])
 
     @app.post('/api/ingest/alert', status_code=202)
-    def ingest(alert: Alert):
-        return {'status': 'queued', 'alert_id': app.state.ingestion.submit(alert)}
+    async def ingest(alert: Alert):
+        identity = await submit_alert(app.state.ingestion, alert)
+        return {'status': 'queued', 'alert_id': identity}
 
     return app
 

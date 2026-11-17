@@ -26,9 +26,10 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    ".next-pagination/types/**/*.ts",
     ".next/types/**/*.ts",
     "next-env.d.ts",
-    ".next-pagination/types/**/*.ts"
+    ".next-postgres/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

@@ -1,4 +1,5 @@
 """Detached restart supervisor. Secrets only in process memory; no PM2 dump."""
+import json
 import os
 import signal
 import subprocess
@@ -9,6 +10,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PYTHON = str(ROOT / '.venv/bin/python')
 base = {k:v for k,v in os.environ.items() if not k.startswith('SECRET_')}
 backend = dict(base)
+config = ROOT / 'deployment/postgres.local.json'
+if config.exists():
+ backend['DATABASE_URL'] = json.loads(config.read_text())['database_url']
 # Resolve selected Vault credentials only in backend process memory.
 for name in ('API_TOKEN', 'OPENAI_API_KEY', 'WEBULL_APP_KEY', 'WEBULL_APP_SECRET',
              'WEBULL_ACCOUNT_ID', 'DISCORD_USER_TOKEN'):

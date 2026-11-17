@@ -14,7 +14,8 @@ from src.brokers.schwab import SchwabBroker
 from src.config import Settings
 from src.database import Database
 from src.execution.order_manager import OrderManager
-from src.models.db_models import TradeRow
+from src.models.db_models import TradeRow, OrderRow
+from src.history import order_dict
 from src.models.schemas import OptionQuote, TradeSignal
 from src.notifications.discord_notifier import DiscordNotifier
 from src.parsers.ai_parser import HybridParser
@@ -53,7 +54,8 @@ def create_app(settings=None, broker=None, database=None, background=True):
     if settings.openai_api_key.get_secret_value():
         from openai import AsyncOpenAI
         parser.client = AsyncOpenAI(api_key=settings.openai_api_key.get_secret_value(), timeout=10, max_retries=0)
-    app = ingestion_app()
+    app = ingestion_app(manager.history)
+    app.state.history = manager.history
     from src.api.pagination import register_pagination
     register_pagination(app, manager, broker, database)
     app.state.manager, app.state.events = manager, bus
@@ -85,7 +87,7 @@ def create_app(settings=None, broker=None, database=None, background=True):
         unrealized = sum((p.unrealized_pnl for p in positions), Decimal(0))
         await manager.refresh_realized()
         cash = await broker.get_balance()
-        return {'state': manager.risk.state, 'active_broker': settings.active_broker,
+        return {'state': manager.risk.state, 'database_backend': database.engine.dialect.name, 'active_broker': settings.active_broker,
             'paper': settings.active_broker == 'paper' or (settings.active_broker == 'webull' and settings.webull_paper_trading),
             'balance': str(cash), 'equity': str(cash + sum((p.mark * p.quantity * 100 for p in positions), Decimal(0))),
             'daily_pnl': str(manager.realized + unrealized), 'open_positions': len(positions),
@@ -105,14 +107,12 @@ def create_app(settings=None, broker=None, database=None, background=True):
             'price': str(row.price), 'pnl': str(row.pnl), 'fee': str(row.fee), 'created_at': row.created_at.isoformat()} for row in rows]
 
     @app.get('/api/orders')
-    async def get_orders():
-        orders = await broker.get_orders()
-        return [{'id': o.id, 'time': '09:41',
-            'contract': f"{o.request.contract.symbol} {o.request.contract.strike}{'C' if str(o.request.contract.contract_type).upper().endswith('CALL') else 'P'} {o.request.contract.expiry.strftime('%m/%d')}",
-            'side': 'Buy' if o.request.side.upper() == 'BUY' else 'Sell',
-            'type': 'Limit' if o.request.limit_price else 'Stop',
-            'quantity': o.request.quantity, 'price': str(o.fill_price or o.request.limit_price),
-            'status': o.status.capitalize()} for o in orders]
+    async def get_orders(limit: int = 100):
+        if not 1 <= limit <= 1000:
+            raise HTTPException(422, 'limit must be 1–1000')
+        async with database.sessions() as session:
+            rows = (await session.scalars(select(OrderRow).order_by(OrderRow.created_at.desc(), OrderRow.id.desc()).limit(limit))).all()
+            return [order_dict(r) for r in rows]
 
     @app.get('/api/history')
     async def history(limit: int = 100):

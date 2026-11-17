@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from sqlalchemy import select, delete
 from src.execution.order_recovery import OrderRecovery
+from src.history import DurableHistory
 from src.execution.position_monitor import PositionMonitor
 from src.models.db_models import AuditLog, PositionRow, TradeRow, ProcessedMessage
 from src.models.schemas import OrderRequest, Position, SignalAction
@@ -14,6 +15,7 @@ from src.parsers.chain_validator import validate_contract
 class OrderManager:
     def __init__(self, broker, risk, database, emit=None, notifier=None):
         self.broker, self.risk, self.db = broker, risk, database
+        self.history = DurableHistory(database)
         self.emit, self.notifier = emit, notifier
         self.positions = {}
         self.realized = Decimal(0)
@@ -25,6 +27,9 @@ class OrderManager:
     async def audit(self, event, detail):
         async with self.db.sessions.begin() as session:
             session.add(AuditLog(event=event, detail=detail))
+        if event == 'ORDER_ACK':
+            ack = json.loads(detail)
+            await self.history.order_status(ack['id'], ack['status'])
 
     async def event(self, kind, payload):
         if self.emit:
@@ -54,6 +59,7 @@ class OrderManager:
         session.add_all([PositionRow(contract_key=key, payload=p.model_dump_json()) for key, p in self.positions.items()])
 
     async def _record_fill(self, order):
+        await self.history.save_order(order)
         prior_qty, prior_notional, prior_fee = self._fills.get(order.id, (0, Decimal(0), Decimal(0)))
         if order.filled_quantity <= prior_qty:
             return

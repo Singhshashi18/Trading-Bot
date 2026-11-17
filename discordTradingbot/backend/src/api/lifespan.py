@@ -11,20 +11,35 @@ from src.brokers.paper import PaperBroker
 from src.execution.reconciler import Reconciler
 from src.models.db_models import AuditLog, TradeRow
 from src.risk.risk_manager import BotState
+from src.history import current_alert_id
 
 
 def build_lifespan(app, manager, bus, settings, broker, database, parser, background, risk_update_model):
     async def consume():
+        uncertain = set()
         while True:
+            if uncertain:
+                try:
+                    for identity in tuple(uncertain):
+                        await app.state.history.update_alert(identity, 'Review required', 'Database interruption during processing; inspect broker orders. Not automatically replayed.')
+                        uncertain.remove(identity)
+                except Exception:
+                    await asyncio.sleep(2)
+                    continue
             try:
-                alert = app.state.ingestion.get_nowait()
-            except Empty:
+                job = await app.state.history.next()
+            except Exception:
+                if manager.risk.state in (BotState.RUNNING, BotState.PAUSED):
+                    manager.risk.state = BotState.RECONCILIATION_REQUIRED
+                await asyncio.sleep(2)
+                continue
+            if job is None:
                 await asyncio.sleep(.1)
                 continue
-            alert_id = f"alt-{hashlib.md5(f'{alert.raw_text}{alert.timestamp}'.encode()).hexdigest()[:8]}"
-            stored = global_alerts_store.record_received(alert_id, alert.raw_text, alert.author, alert.channel_id, alert.timestamp)
-            await bus.publish('ALERT_RECEIVED', stored.to_dict())
+            alert_id, alert = job
             try:
+                stored = await app.state.history.update_alert(alert_id, 'Processing', 'Parsing alert; execution not yet evaluated')
+                await bus.publish('ALERT_RECEIVED', stored)
                 age = (datetime.now(timezone.utc) - alert.timestamp).total_seconds()
                 max_age = getattr(settings, 'max_alert_age_seconds', 3600)
                 if age < -5 or age > max_age:
@@ -37,16 +52,30 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
                 cp = 'C' if signal.contract and str(signal.contract.contract_type).upper().endswith('CALL') else ('P' if signal.contract else '')
                 exp = f" {signal.contract.expiry.strftime('%m/%d')}" if signal.contract and signal.contract.expiry else ''
                 desc = f"{signal.action} {sym}{strike}{cp}{exp}".strip()
-                global_alerts_store.record_parsed(alert_id, desc, f"Verified · Risk check passed")
+                await app.state.history.update_alert(alert_id, 'Parsed', 'Parsed; risk and execution checks pending', desc)
                 await bus.publish('ALERT_PARSED', {'id': alert_id, 'understood_as': desc, 'signal': signal.model_dump(mode='json')})
-                result = await manager.handle(signal)
-                global_alerts_store.record_executed(alert_id, "Order executed at broker")
+                context = current_alert_id.set(alert_id)
+                try:
+                    result = await manager.handle(signal)
+                finally:
+                    current_alert_id.reset(context)
+                result_status = getattr(result, 'status', None)
+                state = 'Filled' if result_status == 'FILLED' else 'Ordered' if result_status in ('PENDING', 'PARTIAL') else 'Rejected' if result_status in ('CANCELLED', 'REJECTED') else 'Applied'
+                await app.state.history.update_alert(alert_id, state, f'Broker status: {result_status}' if result_status else 'Position-management directive applied')
                 await bus.publish('ALERT_EXECUTED', {'id': alert_id, 'result': result.model_dump(mode='json') if hasattr(result, 'model_dump') else result})
             except Exception as exc:
                 detail = str(exc) if isinstance(exc, ValueError) else 'Execution failed; inspect audit logs'
-                global_alerts_store.record_rejected(alert_id, detail)
-                await manager.audit('ALERT_REJECTED', detail)
-                await bus.publish('ALERT_REJECTED', {'id': alert_id, 'reason': detail})
+                state = ('Review required' if manager.risk.state == BotState.RECONCILIATION_REQUIRED or not isinstance(exc, ValueError) else
+                         'Ignored' if 'No unambiguous' in detail else 'Rejected')
+                event = 'ALERT_REVIEW_REQUIRED' if state == 'Review required' else 'ALERT_REJECTED'
+                try:
+                    await app.state.history.update_alert(alert_id, state, detail)
+                    await manager.audit(event, detail)
+                    await bus.publish(event, {'id': alert_id, 'reason': detail})
+                except Exception:
+                    uncertain.add(alert_id)
+                    manager.risk.state = BotState.RECONCILIATION_REQUIRED
+                    await asyncio.sleep(2)
 
     async def monitor():
         while True:
@@ -60,6 +89,7 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
     @asynccontextmanager
     async def lifespan(application):
         await manager.initialize()
+        await app.state.history.interrupt_unfinished()
         async with database.sessions() as session:
             config = await session.scalar(select(AuditLog).where(AuditLog.event == 'CONFIG_UPDATED').order_by(AuditLog.id.desc()).limit(1))
             last_stop = await session.scalar(select(AuditLog).where(AuditLog.event.in_([
@@ -77,7 +107,9 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
             manager.risk.state = BotState.EMERGENCY_STOP if last_stop.event == 'EMERGENCY_STOP' else BotState.PAUSED_CIRCUIT_BREAKER if last_stop.event == 'CIRCUIT_BREAKER_TRIGGERED' else BotState.RECONCILIATION_REQUIRED
         await manager.recover_orders()
         await Reconciler(manager).once()
-        if settings.pause_on_start and manager.risk.state == BotState.RUNNING:
+        async with database.sessions() as session:
+            last_pause = await session.scalar(select(AuditLog).where(AuditLog.event == 'MANUAL_PAUSE').order_by(AuditLog.id.desc()).limit(1))
+        if (settings.pause_on_start or (last_pause and last_pause.detail == 'True')) and manager.risk.state == BotState.RUNNING:
             manager.risk.set_paused(True)
         tasks = []
         if background:
@@ -88,7 +120,7 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
                 from src.listeners.native_discord_listener import NativeDiscordListener
                 channels = list(dict.fromkeys(channel.strip() for channel in settings.discord_alert_channel_id.split(',') if channel.strip()))
                 for channel in channels:
-                    poller = NativeDiscordListener(user_token, channel, app.state.ingestion, interval_seconds=settings.scrape_interval_seconds, allow_bots=True)
+                    poller = NativeDiscordListener(user_token, channel, app.state.ingestion, interval_seconds=settings.scrape_interval_seconds, allow_bots=True, checkpoint_store=app.state.history)
                     tasks.append(asyncio.create_task(poller.run()))
             elif bot_token:
                 from src.listeners.discord_bot_listener import DiscordBotListener

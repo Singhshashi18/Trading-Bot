@@ -6,7 +6,8 @@ import random
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from src.api.ingest import Alert
+from src.api.ingest import Alert, submit_alert
+from fastapi import HTTPException
 
 logger = logging.getLogger(__name__)
 
@@ -79,17 +80,22 @@ class CLIExporterListener:
                     ts = datetime.fromisoformat(raw_ts.replace('Z', '+00:00')) if raw_ts else datetime.now(timezone.utc)
                 except Exception:
                     ts = datetime.now(timezone.utc)
-                print(f"\n[CLI ALERT CAPTURED] #{cid} | {author}: {content}\n", flush=True)
+                logger.info("CLI alert received for durable ingestion")
                 try:
-                    self.ingestion.submit(Alert(
+                    await submit_alert(self.ingestion, Alert(
                         source='discord',
                         channel_id=cid,
                         author=author,
                         raw_text=content,
                         timestamp=ts,
                     ))
-                except Exception as ingest_err:
-                    logger.error(f"Failed to submit scraped alert: {ingest_err}")
+                except HTTPException as exc:
+                    if exc.status_code != 409:
+                        logger.error('Durable CLI ingestion failed; cursor not advanced')
+                        break
+                except Exception:
+                    logger.error('Durable CLI ingestion failed; cursor not advanced')
+                    break
                 self.last_message_id = msg_id
 
     async def _execute_export(self, after_id: str = None, channel: str = None, limit_flag: bool = False) -> list:

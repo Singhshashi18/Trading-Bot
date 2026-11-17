@@ -45,6 +45,14 @@ describe('bounded monitoring pages', () => {
     expect(screen.getByRole('button',{name:'Next'})).toBeDisabled();
   });
 
+  it('shows queued records returned by the Ordered server filter', async () => {
+    const queued = {...alert('queued'), status: 'Queued'};
+    vi.stubGlobal('fetch', vi.fn(async () => response([queued])));
+    render(<AlertsPage/>);
+    fireEvent.click(screen.getByRole('button', {name: 'Ordered'}));
+    expect(await screen.findByText('Captured queued')).toBeInTheDocument();
+  });
+
   it('shows request failures explicitly and allows refresh',async()=>{
     const fetcher=vi.fn().mockResolvedValueOnce({ok:false,status:503}).mockResolvedValue(response([]));
     vi.stubGlobal('fetch',fetcher);render(<AlertsPage/>);

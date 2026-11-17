@@ -3,7 +3,7 @@ import json
 import logging
 from datetime import datetime, timezone
 import websockets
-from src.api.ingest import Alert
+from src.api.ingest import Alert, submit_alert
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +97,7 @@ class DiscordBotListener:
         except Exception:
             ts = datetime.now(timezone.utc)
         author = data.get('author', {}).get('username', 'Analyst')
-        print(f"\n[DISCORD ALERT RECEIVED] #{msg_channel} | {author}: {content}\n", flush=True)
+        logger.info("Discord event received for durable ingestion")
         try:
             alert = Alert(
                 source='discord',
@@ -106,7 +106,7 @@ class DiscordBotListener:
                 raw_text=content,
                 timestamp=ts,
             )
-            self.ingestion.submit(alert)
+            await submit_alert(self.ingestion, alert)
         except Exception as exc:
             logger.error(f"Failed to submit Discord alert: {exc}")
 

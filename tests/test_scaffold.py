@@ -24,5 +24,5 @@ async def test_database_tables(tmp_path):
     await db.initialize()
     async with db.engine.connect() as conn:
         names = await conn.run_sync(lambda c: inspect(c).get_table_names())
-    assert set(names) == {'trades', 'positions', 'processed_messages', 'audit_logs'}
+    assert set(names) == {'trades', 'positions', 'processed_messages', 'audit_logs', 'alerts', 'alert_dedup', 'channel_cursors', 'orders', 'schema_revisions'}
     await db.close()

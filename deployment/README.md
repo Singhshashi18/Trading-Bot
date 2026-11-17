@@ -8,7 +8,7 @@ Latest main pulled: 69f334b (2026-11-04).
 - Detached supervisor restarts crashed children; PID: project outputs/trading-supervisor.pid.
 - Log: project outputs/trading-services.log (mode 600).
 - Stop only this deployment: send TERM to the PID in that file.
-- It survives chat closure, not a whole server reboot. Relaunch through the authorized terminal with Vault-injected environment; do not save process environments or PM2 dumps.
+- It survives chat closure, not a whole server reboot. Relaunch with `deployment/start_desk.sh` from a Vault-injected shell (idempotent; no-op when healthy). OS-level boot autostart (systemd user unit / crontab) cannot be installed from this slot: no sudo, and user-bus and crontab writes are denied by the server. The active safety net is the Crew Watcher "Deshann desk down - relaunch" (checks the public URL every 5 min, one alert per outage, tells the Builder chat to run `start_desk.sh`). Do not save process environments or PM2 dumps.
 - Supervisor requires the backend configuration/credentials in environment. It passes `DISCORD_USER_TOKEN` in-memory to the backend only (from Vault `SECRET_DISCORD_USER_TOKEN`); the bot token is not passed, and the frontend environment gets neither Discord nor broker credentials.
 - Python runtime additionally needs aiohttp for the password gateway (`pip install -r deployment/requirements.txt`).
 - Webull sandbox mode; live disabled. Trading manually PAUSED at deployment. Review before resume. Manual pause is not guaranteed to persist through service restart by the upstream application.

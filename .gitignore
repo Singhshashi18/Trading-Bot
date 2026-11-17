@@ -102,3 +102,7 @@ config.bat
 .postgres/
 backups/
 deployment/database.local.json
+
+deployment/*.local.json
+
+.next-postgres/

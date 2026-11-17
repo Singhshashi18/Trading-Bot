@@ -61,11 +61,7 @@ export default function AlertsPage() {
   const loading = page.loading;
   const alerts = page.items.map(mapAlert);
 
-  const filtered = alerts.filter((item) => {
-    if (filter === 'All') return true;
-    if (filter === 'Ordered') return ['Ordered', 'Filled', 'Applied', 'Processing'].includes(item.status);
-    return item.status === filter;
-  });
+  const filtered = alerts; // Filters are applied before pagination on the server.
 
   return (
     <div className="space-y-6">

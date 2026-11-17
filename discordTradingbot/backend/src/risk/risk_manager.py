@@ -18,6 +18,7 @@ class RiskManager:
     def __init__(self, settings=None, clock=time.monotonic):
         self.settings = settings or Settings()
         self.state = BotState.RUNNING
+        self.manual_pause = False
         self._clock = clock
         self._seen = {}
 
@@ -32,10 +33,12 @@ class RiskManager:
         if not paused and self.state != BotState.PAUSED:
             if reset_latch or self.state == BotState.RECONCILIATION_REQUIRED:
                 self.state = BotState.RUNNING
+                self.manual_pause = False
                 return
             raise ValueError('Only a manual pause may be resumed; investigate latched stops')
         if self.state in (BotState.RUNNING, BotState.PAUSED):
             self.state = BotState.PAUSED if paused else BotState.RUNNING
+            self.manual_pause = paused
 
     @staticmethod
     def levels(fill, stop_loss=Decimal('.15')):

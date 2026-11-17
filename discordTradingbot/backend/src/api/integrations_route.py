@@ -87,5 +87,7 @@ def register_integrations_routes(app, settings, parser, manager):
 
     @app.get('/api/alerts')
     async def get_captured_alerts(limit: int = 50):
-        return global_alerts_store.get_all(limit=limit)
+        if not 1 <= limit <= 1000:
+            raise HTTPException(422, 'limit must be 1–1000')
+        return await manager.history.list_alerts(limit)
 
