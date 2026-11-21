@@ -31,7 +31,10 @@ class PaperBroker(BrokerBase):
         return [o.model_copy(deep=True) for o in self._orders.values()]
 
     async def get_order(self, order_id):
-        return self._orders[order_id].model_copy(deep=True)
+        order = self._orders.get(order_id)
+        if order is None:
+            raise ValueError('Order not found')
+        return order.model_copy(deep=True)
 
     async def update_quote(self, quote: OptionQuote):
         async with self._lock:
@@ -45,12 +48,19 @@ class PaperBroker(BrokerBase):
 
     def _try_fill(self, order, quote):
         request = order.request
-        price = quote.ask if request.side == 'BUY' else quote.bid
-        if (request.side == 'BUY' and price > request.limit_price) or (request.side == 'SELL' and price < request.limit_price):
-            return
-        if (request.side == 'BUY' and price > request.reference_price * (1 + MAX_SLIPPAGE_ALLOWANCE)) or (request.side == 'SELL' and price < request.reference_price * (1 - MAX_SLIPPAGE_ALLOWANCE)):
-            order.status = 'REJECTED'
-            return
+        is_stop = getattr(request, 'order_type', 'LIMIT') == 'STOP_LOSS'
+        if is_stop:
+            trigger = request.stop_price if request.stop_price is not None else request.limit_price
+            if request.side != 'SELL' or quote.bid > trigger:
+                return
+            price = quote.bid
+        else:
+            price = quote.ask if request.side == 'BUY' else quote.bid
+            if (request.side == 'BUY' and price > request.limit_price) or (request.side == 'SELL' and price < request.limit_price):
+                return
+            if (request.side == 'BUY' and price > request.reference_price * (1 + MAX_SLIPPAGE_ALLOWANCE)) or (request.side == 'SELL' and price < request.reference_price * (1 - MAX_SLIPPAGE_ALLOWANCE)):
+                order.status = 'REJECTED'
+                return
         value = price * request.quantity * 100
         fee = self.fee_per_contract * request.quantity
         position = self._positions.get(request.contract.key)
@@ -96,9 +106,29 @@ class PaperBroker(BrokerBase):
             self._try_fill(order, quote)
             return order.model_copy(deep=True)
 
+    async def place_stop_order(self, contract: Contract, quantity: int, stop_price: Decimal, client_order_id: str | None = None):
+        from uuid import uuid4
+        cid = client_order_id or str(uuid4()).replace('-', '')[:32]
+        request = OrderRequest(
+            contract=contract, side='SELL', quantity=quantity,
+            limit_price=stop_price, reference_price=stop_price, client_order_id=cid,
+            order_type='STOP_LOSS', stop_price=stop_price,
+        )
+        async with self._lock:
+            if cid in self._orders:
+                return self._orders[cid].model_copy(deep=True)
+            quote = self._quotes.get(contract.key)
+            order = Order(id=cid, request=request, status='PENDING')
+            self._orders[order.id] = order
+            if quote:
+                self._try_fill(order, quote)
+            return order.model_copy(deep=True)
+
     async def cancel_order(self, order_id):
         async with self._lock:
-            order = self._orders[order_id]
+            order = self._orders.get(order_id)
+            if order is None:
+                raise ValueError('Order not found')
             if order.status in ('PENDING', 'PARTIAL'):
                 order.status = 'CANCELLED'
             return order.model_copy(deep=True)

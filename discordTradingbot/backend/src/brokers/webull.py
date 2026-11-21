@@ -6,7 +6,7 @@ from decimal import Decimal
 from uuid import uuid4
 import httpx
 from src.brokers.base import BrokerBase
-from src.brokers.webull_signer import sign_request, leg_to_contract, build_place_order_payload
+from src.brokers.webull_signer import sign_request, leg_to_contract, build_place_order_payload, build_stop_loss_payload
 from src.parsers.chain_validator import validate_contract
 from src.brokers.symbols import occ_symbol, parse_occ
 from src.models.schemas import Contract, ContractType, OptionQuote, Order, OrderRequest, Position
@@ -148,6 +148,19 @@ class WebullBroker(BrokerBase):
         payload = build_place_order_payload(self.settings.webull_account_id, request)
         await self._request('POST', '/trading/orders/place', payload=payload)
         return await self.get_order(request.client_order_id)
+
+    async def place_stop_order(self, contract, quantity, stop_price, client_order_id=None):
+        from uuid import uuid4
+        cid = (client_order_id or uuid4().hex)[:32]
+        request = OrderRequest(
+            contract=contract, side='SELL', quantity=quantity,
+            limit_price=stop_price, reference_price=stop_price, client_order_id=cid,
+            order_type='STOP_LOSS', stop_price=stop_price,
+        )
+        self._requests[cid] = request
+        payload = build_stop_loss_payload(self.settings.webull_account_id, contract, quantity, stop_price, cid)
+        await self._request('POST', '/trading/orders/place', payload=payload)
+        return await self.get_order(cid)
 
     async def get_order(self, order_id):
         data = await self._request('GET', '/trading/orders/get', {'account_id': self.settings.webull_account_id, 'client_order_id': order_id})

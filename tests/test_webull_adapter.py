@@ -1,10 +1,12 @@
 import json
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 import httpx
 import pytest
 from pydantic import ValidationError
 from src.config import Settings
 from src.brokers.webull import WebullBroker, sign_request
+from src.brokers.webull_signer import build_stop_loss_payload
 from src.database import Database
 from src.execution.order_manager import OrderManager
 from src.models.schemas import OrderRequest, TradeSignal
@@ -168,3 +170,49 @@ async def test_liquidate_only_contract_can_be_quoted_but_not_entered():
         assert str((await broker.get_quote(c)).bid) == '1.95'
         with pytest.raises(ValueError, match='liquidate-only'):
             await broker.validate_contract(c)
+
+
+def test_stop_loss_payload_shape():
+    c = contract()
+    payload = build_stop_loss_payload('acct-1', c, 2, Decimal('1.70'), 'stopcid123')
+    order = payload['new_orders'][0]
+    assert payload['account_id'] == 'acct-1'
+    assert order['order_type'] == 'STOP_LOSS'
+    assert order['stop_price'] == '1.70'
+    assert order['side'] == 'SELL'
+    assert order['position_intent'] == 'SELL_TO_CLOSE'
+    assert 'limit_price' not in order
+    assert order['legs'][0]['option_type'] == c.contract_type
+
+
+@pytest.mark.asyncio
+async def test_place_stop_order_hits_webull():
+    c = contract()
+    seen = []
+
+    def handler(req):
+        seen.append(req)
+        if req.url.path.endswith('/place'):
+            body = json.loads(req.content)
+            assert body['new_orders'][0]['order_type'] == 'STOP_LOSS'
+            assert body['new_orders'][0]['stop_price'] == '1.70'
+            return httpx.Response(200, json={})
+        if req.url.path.endswith('/orders/get'):
+            return httpx.Response(200, json={
+                'client_order_id': 'stopcid123', 'status': 'PENDING',
+                'filled_quantity': '0', 'orders': [{
+                    'client_order_id': 'stopcid123', 'status': 'PENDING',
+                    'filled_quantity': '0', 'side': 'SELL', 'quantity': '2',
+                    'symbol': c.symbol,
+                }],
+            })
+        raise AssertionError(req.url.path)
+
+    settings = Settings(webull_app_key='test', webull_app_secret='test', webull_account_id='test', _env_file=None)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        broker = WebullBroker(settings, client)
+        # Seed request map decode path via get_order after place
+        order = await broker.place_stop_order(c, 2, Decimal('1.70'), 'stopcid123')
+        assert order.id == 'stopcid123'
+        assert order.status == 'PENDING'
+    assert any(r.url.path.endswith('/place') for r in seen)

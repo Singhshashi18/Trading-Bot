@@ -30,10 +30,15 @@ class Reconciler:
                     if key in manager.positions:
                         position.stop_price = manager.positions[key].stop_price
                         position.stage = manager.positions[key].stage
+                        position.broker_stop_order_id = getattr(manager.positions[key], 'broker_stop_order_id', None)
                 manager.positions = actual
                 async with manager.db.sessions.begin() as session:
                     await manager.save_positions(session)
                 await manager.audit('RECONCILIATION_DRIFT', 'Broker holdings adopted')
+                # Re-arm protection for any adopted long that lost its native stop link.
+                for position in list(manager.positions.values()):
+                    if not getattr(position, 'broker_stop_order_id', None):
+                        await manager.ensure_native_stop(position, replace=False)
             if manager.risk.state == BotState.RECONCILIATION_REQUIRED:
                 manager.risk.state = BotState.PAUSED if manager.risk.manual_pause else BotState.RUNNING
                 await manager.audit('RECONCILED', f'Holdings matched broker; state restored to {manager.risk.state}')

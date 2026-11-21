@@ -50,8 +50,9 @@ def leg_to_contract(leg: dict, underlying: str) -> Contract:
 
 
 def build_place_order_payload(account_id: str, request) -> dict:
-    """Construct Webull v3 limit order payload."""
+    """Construct Webull v3 limit or stop-loss order payload."""
     c = request.contract
+    order_type = getattr(request, 'order_type', 'LIMIT') or 'LIMIT'
     order = {
         'client_order_id': request.client_order_id,
         'combo_type': 'NORMAL',
@@ -59,8 +60,7 @@ def build_place_order_payload(account_id: str, request) -> dict:
         'instrument_type': 'OPTION',
         'symbol': c.symbol,
         'market': 'US',
-        'order_type': 'LIMIT',
-        'limit_price': str(request.limit_price),
+        'order_type': order_type,
         'quantity': str(request.quantity),
         'side': request.side,
         'time_in_force': 'DAY',
@@ -80,4 +80,25 @@ def build_place_order_payload(account_id: str, request) -> dict:
             }
         ],
     }
+    if order_type == 'STOP_LOSS':
+        stop = request.stop_price if getattr(request, 'stop_price', None) is not None else request.limit_price
+        order['stop_price'] = str(stop)
+    else:
+        order['limit_price'] = str(request.limit_price)
     return {'account_id': account_id, 'new_orders': [order]}
+
+
+def build_stop_loss_payload(account_id: str, contract, quantity: int, stop_price: Decimal, client_order_id: str) -> dict:
+    """Construct a SELL_TO_CLOSE option STOP_LOSS (market-on-trigger) order."""
+    from src.models.schemas import OrderRequest
+    request = OrderRequest(
+        contract=contract,
+        side='SELL',
+        quantity=quantity,
+        limit_price=stop_price,
+        reference_price=stop_price,
+        client_order_id=client_order_id,
+        order_type='STOP_LOSS',
+        stop_price=stop_price,
+    )
+    return build_place_order_payload(account_id, request)

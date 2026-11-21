@@ -40,10 +40,49 @@ async def test_stop_loss_and_no_ambiguous_followup(manager):
     c = contract()
     await manager.broker.update_quote(OptionQuote(contract=c, bid='1.95', ask=2))
     await manager.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2))
+    assert manager.positions[c.key].broker_stop_order_id
+    assert not manager.software_stops_only
     await manager.broker.update_quote(OptionQuote(contract=c, bid='1.7', ask='1.75'))
     await manager.monitor()
     assert manager.positions == {}
     assert manager.realized == Decimal('-751.50')
+
+
+@pytest.mark.asyncio
+async def test_duplicate_entry_blocked_while_long(manager):
+    c = contract()
+    await manager.broker.update_quote(OptionQuote(contract=c, bid='1.95', ask=2))
+    await manager.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2, raw_text='first entry'))
+    assert c.key in manager.positions
+    with pytest.raises(ValueError, match='Already long'):
+        await manager.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2, raw_text='second entry wording'))
+
+
+@pytest.mark.asyncio
+async def test_restore_native_stops_relinks_after_restart(manager):
+    c = contract()
+    await manager.broker.update_quote(OptionQuote(contract=c, bid='1.95', ask=2))
+    await manager.handle(TradeSignal(action='ENTRY', contract=c, limit_price=2))
+    stop_id = manager.positions[c.key].broker_stop_order_id
+    assert stop_id
+    manager.positions[c.key].broker_stop_order_id = None
+    await manager.restore_native_stops()
+    assert manager.positions[c.key].broker_stop_order_id == stop_id
+
+
+@pytest.mark.asyncio
+async def test_orphan_order_cleared_from_db(manager):
+    from src.models.schemas import Order, OrderRequest
+    c = contract()
+    ghost = Order(
+        id='orphan-working-1',
+        request=OrderRequest(contract=c, side='BUY', quantity=1, limit_price=2, reference_price=2, client_order_id='orphan-working-1'),
+        status='PENDING',
+    )
+    await manager.history.save_order(ghost)
+    cleared = await manager.clear_orphan_order('orphan-working-1')
+    assert cleared == {'id': 'orphan-working-1', 'status': 'CANCELLED', 'orphan': True}
+    assert await manager.clear_orphan_order('orphan-working-1') is None
 
 
 @pytest.mark.asyncio

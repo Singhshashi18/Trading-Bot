@@ -31,6 +31,10 @@ class BrokerBase(ABC):
     async def place_limit_order(self, request: OrderRequest) -> Order:
         raise NotImplementedError
 
+    async def place_stop_order(self, contract: Contract, quantity: int, stop_price: Decimal, client_order_id: str | None = None) -> Order:
+        """Place a broker-native stop (SELL_TO_CLOSE). Override when the venue supports it."""
+        raise NotImplementedError('Broker-native stop orders not supported')
+
     @abstractmethod
     async def cancel_order(self, order_id: str) -> Order:
         raise NotImplementedError

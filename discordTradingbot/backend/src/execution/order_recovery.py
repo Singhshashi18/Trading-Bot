@@ -49,6 +49,51 @@ class OrderRecovery:
                     await audit_cb('ORDER_UNCERTAIN', 'Broker reports an unmanaged open order')
 
     @staticmethod
+    async def clear_orphan_orders(broker, db, history, pending, audit_cb, *, only_acked=True):
+        """Cancel DB Working rows the broker no longer reports as open.
+
+        Startup uses only_acked=True so durable PENDING rows that never reached the
+        broker (history-only / interrupted place) are left for operator review.
+        Explicit reconcile (only_acked=False) clears all DB Working ghosts.
+        """
+        from src.models.db_models import OrderRow
+        try:
+            live_ids = {o.id for o in await broker.get_orders()}
+        except Exception:
+            await audit_cb('ORPHAN_SWEEP_SKIPPED', 'Broker open-orders unavailable')
+            return
+        live_ids |= set(pending)
+        acked_ids = None
+        if only_acked:
+            async with db.sessions() as session:
+                logs = (await session.scalars(select(AuditLog).where(AuditLog.event == 'ORDER_ACK'))).all()
+            acked_ids = set()
+            for log in logs:
+                try:
+                    ack = json.loads(log.detail)
+                except (TypeError, json.JSONDecodeError):
+                    continue
+                if ack.get('status') in ('PENDING', 'PARTIAL') and ack.get('id'):
+                    acked_ids.add(ack['id'])
+        async with db.sessions() as session:
+            rows = (await session.scalars(
+                select(OrderRow).where(OrderRow.status.in_(['PENDING', 'PARTIAL']))
+            )).all()
+        for row in rows:
+            if row.id in live_ids:
+                continue
+            if acked_ids is not None and row.id not in acked_ids:
+                continue
+            try:
+                await broker.get_order(row.id)
+                continue
+            except Exception:
+                pass
+            await history.order_status(row.id, 'CANCELLED')
+            pending.pop(row.id, None)
+            await audit_cb('ORPHAN_ORDER_CLEARED', row.id)
+
+    @staticmethod
     async def refresh_realized(db) -> Decimal:
         midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
         async with db.sessions() as session:

@@ -12,7 +12,9 @@ def signal():
 
 @pytest.mark.parametrize('ask,expected', [('2', 25), ('3', 16), ('50', 1)])
 def test_position_size(ask, expected):
-    assert RiskManager().size_entry(signal(), Decimal(ask), Decimal(25000), []) == expected
+    # Limit matches ask so this tests sizing math, not chase rejection.
+    s = TradeSignal(action='ENTRY', contract=contract(), limit_price=ask)
+    assert RiskManager().size_entry(s, Decimal(ask), Decimal(25000), []) == expected
 
 
 @pytest.mark.parametrize('loss,blocked', [('-999.99', False), ('-1000', True), ('-1050', True)])
@@ -51,3 +53,14 @@ def test_duplicate_expires_at_300_seconds():
         risk.size_entry(s, Decimal(2), Decimal(25000), [])
     now[0] = 300
     assert risk.size_entry(s, Decimal(2), Decimal(25000), []) == 25
+
+
+def test_contract_wording_variant_is_duplicate_and_chase_blocked():
+    risk = RiskManager()
+    first = signal()
+    risk.remember(first)
+    variant = TradeSignal(action='ENTRY', contract=contract(), limit_price=2, raw_text='different wording same strike')
+    with pytest.raises(ValueError, match='Duplicate'):
+        risk.size_entry(variant, Decimal(2), Decimal(25000), [])
+    with pytest.raises(ValueError, match='slippage'):
+        RiskManager().size_entry(signal(), Decimal('2.30'), Decimal(25000), [])
