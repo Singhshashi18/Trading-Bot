@@ -42,12 +42,17 @@ const formatLocalTime = (isoString?: string, fallback?: string): string => {
     try {
       const d = new Date(isoString);
       if (!isNaN(d.getTime())) {
-        const localTime = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
-        const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
-        if (diffSec < 60 && diffSec >= -5) return `Just now · ${localTime}`;
-        const diffMin = Math.floor(diffSec / 60);
-        if (diffMin < 60) return `${diffMin}m ago · ${localTime}`;
-        return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        // Exact time in US Eastern (EST/EDT), matching the Discord channel's clock.
+        return d.toLocaleString('en-US', {
+          timeZone: 'America/New_York',
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          timeZoneName: 'short',
+        });
       }
     } catch {
       /* ignore */
