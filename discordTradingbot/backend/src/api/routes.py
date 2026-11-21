@@ -106,7 +106,8 @@ def create_app(settings=None, broker=None, database=None, background=True):
             'balance': str(cash), 'equity': str(cash + sum((p.mark * p.quantity * 100 for p in positions), Decimal(0))),
             'daily_pnl': str(manager.realized + unrealized), 'open_positions': len(positions),
             'daily_loss_limit': str(settings.daily_loss_limit), 'daily_target': str(settings.daily_profit_target),
-            'software_stops_only': True, 'pending_orders': len(manager.pending),
+            'software_stops_only': manager.software_stops_only, 'pending_orders': len(manager.pending),
+            'protection_mode': manager.protection_mode,
             'profit_action': settings.profit_action, 'trailing_stop': str(settings.trailing_stop),
             'block_0dte': settings.block_0dte, 'order_timeout_seconds': settings.order_timeout_seconds}
 
@@ -164,6 +165,8 @@ def create_app(settings=None, broker=None, database=None, background=True):
                 setattr(settings, key, value)
             for position in manager.positions.values():
                 position.stop_price = max(position.stop_price, position.average_price * (1 - settings.stop_loss))
+                if getattr(position, 'broker_stop_order_id', None):
+                    await manager.ensure_native_stop(position, replace=True)
             await manager.audit('CONFIG_UPDATED', body.model_dump_json())
             async with database.sessions.begin() as session:
                 await manager.save_positions(session)

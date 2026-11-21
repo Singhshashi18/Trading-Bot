@@ -113,3 +113,9 @@ async def test_node_7_pause_reset_and_reconciliation_unlatch():
     risk.state = BotState.PAUSED_CIRCUIT_BREAKER
     risk.set_paused(False, reset_latch=True)
     assert risk.state == BotState.RUNNING
+
+    # Emergency stop must not clear via API reset
+    risk.state = BotState.EMERGENCY_STOP
+    with pytest.raises(ValueError, match='Emergency stop'):
+        risk.set_paused(False, reset_latch=True)
+    assert risk.state == BotState.EMERGENCY_STOP

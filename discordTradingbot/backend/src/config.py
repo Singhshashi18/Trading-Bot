@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     trim_fraction: Decimal = Field(default=Decimal('0.50'), gt=0, le=1)
     order_timeout_seconds: int = Field(default=300, ge=30, le=3600)
     block_0dte: bool = False
+    entry_slippage: Decimal = Field(default=Decimal('0.10'), ge=0, le=Decimal('0.15'))
     flatten_before_close_et: str = ''  # HH:MM Eastern, empty disables
 
     def effective_max_quote_age(self) -> int:

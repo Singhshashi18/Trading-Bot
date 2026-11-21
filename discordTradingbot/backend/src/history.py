@@ -28,10 +28,17 @@ def order_dict(row):
     order = Order.model_validate_json(row.payload)
     c = order.request.contract
     status = 'Working' if order.status in ('PENDING', 'PARTIAL') else order.status.capitalize()
+    order_type = getattr(order.request, 'order_type', 'LIMIT') or 'LIMIT'
+    display_type = 'Stop' if order_type == 'STOP_LOSS' else 'Limit'
+    price = order.fill_price
+    if price is None and order_type == 'STOP_LOSS' and getattr(order.request, 'stop_price', None) is not None:
+        price = order.request.stop_price
+    if price is None:
+        price = order.request.limit_price
     return {'id': order.id, 'time': utc(row.created_at).strftime('%H:%M'), 'created_at': utc(row.created_at).isoformat(),
             'contract': f'{c.symbol} {c.strike}{c.contract_type.value[0]} {c.expiry}',
-            'side': order.request.side.capitalize(), 'type': 'Limit', 'quantity': order.request.quantity,
-            'price': str(order.fill_price or order.request.limit_price), 'status': status,
+            'side': order.request.side.capitalize(), 'type': display_type, 'quantity': order.request.quantity,
+            'price': str(price), 'status': status,
             'note': 'Persisted broker order history'}
 
 

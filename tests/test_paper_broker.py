@@ -41,6 +41,26 @@ async def test_pending_cancel_and_idempotence():
 
 
 @pytest.mark.asyncio
+async def test_cancel_missing_order_is_value_error():
+    b = PaperBroker()
+    with pytest.raises(ValueError, match='Order not found'):
+        await b.cancel_order('ghost-order')
+
+
+@pytest.mark.asyncio
+async def test_native_stop_triggers_on_quote():
+    b = PaperBroker()
+    c = contract()
+    await b.update_quote(OptionQuote(contract=c, bid='1.95', ask=2))
+    await b.place_limit_order(OrderRequest(contract=c, side='BUY', quantity=2, limit_price=2, reference_price=2))
+    stop = await b.place_stop_order(c, 2, Decimal('1.70'), 'stop1')
+    assert stop.status == 'PENDING'
+    await b.update_quote(OptionQuote(contract=c, bid='1.70', ask='1.75'))
+    assert (await b.get_order('stop1')).status == 'FILLED'
+    assert await b.get_positions() == []
+
+
+@pytest.mark.asyncio
 async def test_slippage_and_insufficient_cash():
     b = PaperBroker(balance=100)
     c = contract()

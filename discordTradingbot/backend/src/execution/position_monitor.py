@@ -13,15 +13,21 @@ class PositionMonitor:
         now = datetime.now(timezone.utc)
         for order_id in list(manager.pending):
             try:
+                order_peek = manager.pending.get(order_id)
+                is_stop = order_peek is not None and getattr(order_peek.request, 'order_type', 'LIMIT') == 'STOP_LOSS'
                 placed = getattr(manager, 'pending_since', {}).get(order_id)
-                if placed and (now - placed).total_seconds() >= timeout:
+                # Never timeout-cancel resting broker stops — they are protection, not stale limits.
+                if placed and not is_stop and (now - placed).total_seconds() >= timeout:
                     try:
                         result = await manager.broker.cancel_order(order_id)
                         await manager._record_fill(result)
                         manager.pending.pop(order_id, None)
                         if hasattr(manager, 'pending_since'):
                             manager.pending_since.pop(order_id, None)
-                        await manager.audit('ORDER_TIMEOUT_CANCEL', json.dumps({'id': order_id, 'timeout': timeout}))
+                        await manager.audit('ORDER_TIMEOUT_CANCEL', json.dumps({
+                            'id': order_id, 'timeout': timeout,
+                            'note': 'Working limit cancelled after order_timeout_seconds',
+                        }))
                         continue
                     except Exception:
                         await manager.audit('ORDER_TIMEOUT_CANCEL_FAILED', order_id)
@@ -36,6 +42,39 @@ class PositionMonitor:
                 if manager.risk.state in (BotState.RUNNING, BotState.PAUSED):
                     manager.risk.state = BotState.RECONCILIATION_REQUIRED
                 await manager.audit('MONITOR_FAILED', f'Order status unavailable: {order_id}')
+
+    @staticmethod
+    async def sync_native_stops(manager):
+        for key, position in list(manager.positions.items()):
+            stop_id = getattr(position, 'broker_stop_order_id', None)
+            if not stop_id:
+                continue
+            try:
+                order = await manager.broker.get_order(stop_id)
+                if order.status == 'FILLED':
+                    await manager._record_fill(order)
+                    if key in manager.positions:
+                        manager.positions[key].broker_stop_order_id = None
+                    await manager.audit('NATIVE_STOP_FILLED', json.dumps({'id': stop_id, 'contract': key}))
+                    # Drop residual working limits for this contract so a filled stop cannot leave orphans.
+                    for pending in [o for o in list(manager.pending.values()) if o.request.contract.key == key]:
+                        try:
+                            result = await manager.broker.cancel_order(pending.id)
+                            await manager._record_fill(result)
+                            manager.pending.pop(pending.id, None)
+                            if hasattr(manager, 'pending_since'):
+                                manager.pending_since.pop(pending.id, None)
+                            await manager.audit('ORDER_ACK', json.dumps({
+                                'id': result.id, 'client_order_id': result.request.client_order_id, 'status': result.status,
+                            }))
+                        except Exception:
+                            await manager.audit('EXIT_FAILED', f'Cannot clear residual after native stop: {pending.id}')
+                elif order.status in ('CANCELLED', 'REJECTED'):
+                    position.broker_stop_order_id = None
+                    await manager.audit('NATIVE_STOP_GONE', json.dumps({'id': stop_id, 'status': order.status, 'contract': key}))
+                    await manager.ensure_native_stop(position, replace=False)
+            except Exception:
+                await manager.audit('NATIVE_STOP_SYNC_FAILED', f'{key}:{stop_id}')
 
     @classmethod
     async def maybe_flatten_for_close(cls, manager):
@@ -60,6 +99,7 @@ class PositionMonitor:
     async def monitor(cls, manager):
         async with manager._lock:
             await cls.sync_pending(manager)
+            await cls.sync_native_stops(manager)
             await cls.maybe_flatten_for_close(manager)
             quoted = set()
             trailing = Decimal(getattr(manager.risk.settings, 'trailing_stop', 0) or 0)
@@ -70,7 +110,10 @@ class PositionMonitor:
                     position.mark = quote.bid
                     if trailing > 0 and position.mark > 0:
                         trail = position.mark * (1 - trailing)
+                        prior_stop = position.stop_price
                         position.stop_price = max(position.stop_price, trail)
+                        if position.stop_price > prior_stop and getattr(position, 'broker_stop_order_id', None):
+                            await manager.ensure_native_stop(position, replace=True)
                     quoted.add(key)
                 except Exception:
                     if manager.risk.state in (BotState.RUNNING, BotState.PAUSED):
@@ -109,8 +152,14 @@ class PositionMonitor:
                 levels = manager.risk.levels(position.average_price, manager.risk.settings.stop_loss)
                 try:
                     if position.mark <= position.stop_price:
-                        await manager._sell(position, position.quantity)
-                        await manager.notify('stop_loss', f'Stop exit submitted: {key}')
+                        # Prefer broker-native STOP_LOSS when resting; software exit is backup only.
+                        if getattr(position, 'broker_stop_order_id', None):
+                            await manager.audit('SOFTWARE_STOP_DEFERRED', json.dumps({
+                                'contract': key, 'native_stop': position.broker_stop_order_id,
+                            }))
+                        else:
+                            await manager._sell(position, position.quantity)
+                            await manager.notify('stop_loss', f'Stop exit submitted: {key}')
                     elif position.mark >= levels['target2']:
                         await manager._sell(position, position.quantity)
                         await manager.notify('trim', f'Final target exit submitted: {key}')

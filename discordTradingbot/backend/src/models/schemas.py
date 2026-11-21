@@ -67,6 +67,8 @@ class OrderRequest(BaseModel):
     limit_price: Decimal = Field(gt=0)
     reference_price: Decimal = Field(gt=0)
     client_order_id: str = Field(default_factory=lambda: str(uuid4()))
+    order_type: str = Field(default='LIMIT', pattern=r'^(LIMIT|STOP_LOSS)$')
+    stop_price: Decimal | None = None
 
 
 class Order(BaseModel):
@@ -85,6 +87,7 @@ class Position(BaseModel):
     mark: Decimal = Field(ge=0)
     stop_price: Decimal = Field(ge=0)
     stage: int = Field(default=0, ge=0, le=2)
+    broker_stop_order_id: str | None = None
 
     @property
     def unrealized_pnl(self) -> Decimal:

@@ -26,8 +26,9 @@ def register_desk_ops(app, manager, broker, database, settings):
             'live_trading_enabled': settings.live_trading_enabled,
             'open_positions': len(manager.positions),
             'pending_orders': len(manager.pending),
-            'software_stops_only': True,
-            'protection_mode': 'software_polling',
+            'software_stops_only': manager.software_stops_only,
+            'protection_mode': manager.protection_mode,
+            'order_timeout_seconds': int(getattr(settings, 'order_timeout_seconds', 300) or 300),
             'discord': {
                 'channel_id': settings.discord_alert_channel_id or None,
                 'user_token_configured': discord_user,
@@ -95,17 +96,36 @@ def register_desk_ops(app, manager, broker, database, settings):
     async def cancel_order(order_id: str):
         try:
             async with manager._lock:
-                result = await broker.cancel_order(order_id)
+                try:
+                    result = await broker.cancel_order(order_id)
+                except Exception as cancel_exc:
+                    cleared = await manager.clear_orphan_order(order_id)
+                    if cleared:
+                        return cleared
+                    raise cancel_exc
                 await manager._record_fill(result)
                 manager.pending.pop(order_id, None)
                 if hasattr(manager, 'pending_since'):
                     manager.pending_since.pop(order_id, None)
+                for position in manager.positions.values():
+                    if getattr(position, 'broker_stop_order_id', None) == order_id:
+                        position.broker_stop_order_id = None
                 await manager.audit('ORDER_CANCEL_REQUESTED', order_id)
             return {'id': result.id, 'status': result.status}
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
         except Exception as exc:
             raise HTTPException(503, f'Cancel failed: {exc}') from None
+
+    @app.post('/api/orders/reconcile-orphans')
+    async def reconcile_orphans():
+        async with manager._lock:
+            from src.execution.order_recovery import OrderRecovery
+            await OrderRecovery.clear_orphan_orders(
+                broker, database, manager.history, manager.pending, manager.audit,
+                only_acked=False,
+            )
+        return {'ok': True, 'pending_orders': len(manager.pending)}
 
     @app.get('/api/export/history')
     async def export_history(limit: int = 5000):
