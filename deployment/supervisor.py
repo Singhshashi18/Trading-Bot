@@ -15,13 +15,13 @@ if config.exists():
  backend['DATABASE_URL'] = json.loads(config.read_text())['database_url']
 # Resolve selected Vault credentials only in backend process memory.
 for name in ('API_TOKEN', 'OPENAI_API_KEY', 'WEBULL_APP_KEY', 'WEBULL_APP_SECRET',
-             'WEBULL_ACCOUNT_ID', 'DISCORD_USER_TOKEN'):
+             'WEBULL_ACCOUNT_ID', 'WEBULL_ACCESS_TOKEN', 'DISCORD_USER_TOKEN'):
  if os.environ.get('SECRET_' + name):
   backend[name] = os.environ['SECRET_' + name]
 backend.pop('DISCORD_BOT_TOKEN', None)
 backend.setdefault('PAUSE_ON_START', 'true')
 backend.setdefault('DISCORD_ALERT_CHANNEL_ID', '829754942817828884,811299583803129877,776223897019219989')
-frontend = {k:v for k,v in base.items() if k not in {'API_TOKEN','OPENAI_API_KEY','WEBULL_APP_KEY','WEBULL_APP_SECRET','WEBULL_ACCOUNT_ID','DISCORD_USER_TOKEN','DISCORD_BOT_TOKEN'}}
+frontend = {k:v for k,v in base.items() if k not in {'API_TOKEN','OPENAI_API_KEY','WEBULL_APP_KEY','WEBULL_APP_SECRET','WEBULL_ACCOUNT_ID','WEBULL_ACCESS_TOKEN','DISCORD_USER_TOKEN','DISCORD_BOT_TOKEN'}}
 services = [
  ('backend', [PYTHON, '-m', 'uvicorn', 'src.main:app', '--host', '127.0.0.1', '--port', '20301', '--no-access-log'], ROOT/'discordTradingbot/backend', backend),
  ('frontend', ['node', 'node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', '20302'], ROOT/'discordTradingbot/frontend', frontend),
