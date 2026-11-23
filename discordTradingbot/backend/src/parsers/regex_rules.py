@@ -10,7 +10,13 @@ INLINE_CONTRACT = re.compile(
     re.I
 )
 EXPIRY = re.compile(r'\b(?:(?P<iso>\d{4}-\d{2}-\d{2})|(?P<month>\d{1,2})/(?P<day>\d{1,2})(?:/(?P<year>\d{2,4}))?)\b')
-PRICE = re.compile(r'(?:@|\bAT\b|\bLIMIT\b)\s*\$?(\d+(?:\.\d+)?)', re.I)
+# @ / AT / LIMIT price, or a quoted premium like "3.21" (KingBee compact alerts).
+PRICE = re.compile(
+    r'(?:(?:@|\bAT\b|\bLIMIT\b)\s*\$?(\d+(?:\.\d+)?)|["\'](\d+(?:\.\d+)?)["\'])',
+    re.I,
+)
+# Bare trailing premium (e.g. CRCL 60 C 1/15/27 3.21) — only used when contract is complete.
+TRAILING_PREMIUM = re.compile(r'(?<![\d/.])(\d+\.\d{1,4})\s*$')
 FOLLOWUPS = (
     (r'\b(?:ALL[ _-]?OUT(?: OF)?|CLOSE(?: ALL)?|EXIT|STC)\b', SignalAction.ALL_OUT),
     (r'\b(?:MOVE[ _-]?STOP[ _-]?(?:TO|AT)?[ _-]?(?:BREAK[ _-]?EVEN|BE)|STOP[ _-]?(?:TO|AT)?[ _-]?(?:BREAK[ _-]?EVEN|BE)|BREAK[ _-]?EVEN)\b', SignalAction.MOVE_STOP_BREAKEVEN),
@@ -22,6 +28,7 @@ FOLLOWUPS = (
 def _clean(text: str) -> str:
     cleaned = re.sub(r'@[A-Za-z0-9_]+(?:\s*\([^)]*\))?|<@[!&]?\d+>', ' ', text)
     cleaned = re.sub(r'[^\x00-\x7F]+', ' ', cleaned)
+    cleaned = re.sub(r'#+', ' ', cleaned)
     return ' '.join(cleaned.split())
 
 
@@ -91,7 +98,13 @@ def parse_regex(text: str, now: datetime | None = None) -> TradeSignal | None:
             return None
 
     price = PRICE.search(cleaned)
-    limit = Decimal(price[1]) if price else None
+    limit = None
+    if price:
+        limit = Decimal(next(g for g in price.groups() if g is not None))
+    elif contract is not None:
+        trailing = TRAILING_PREMIUM.search(cleaned)
+        if trailing:
+            limit = Decimal(trailing.group(1))
     if action in (SignalAction.ENTRY, SignalAction.RELOAD) and (contract is None or limit is None or limit <= 0):
         return None
     return TradeSignal(action=action, contract=contract, symbol=symbol, limit_price=limit, raw_text=text, timestamp=now)

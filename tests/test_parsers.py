@@ -88,6 +88,39 @@ def test_honeydrip_real_discord_inline_entry():
     assert signal.limit_price == Decimal('3.30')
 
 
+@pytest.mark.parametrize('text', [
+    '## CRCL 60 C 1/15/27 "3.21" @everyone',
+    'CRCL 60 C 1/15/27 "3.21"',
+    'CRCL 60 C 1/15/27 3.21',
+])
+def test_kingbee_compact_entry_without_buy_verb(text):
+    signal = parse_regex(text, NOW)
+    assert signal is not None
+    assert signal.action == 'ENTRY'
+    assert signal.contract.symbol == 'CRCL'
+    assert signal.contract.strike == Decimal('60')
+    assert signal.contract.contract_type == 'CALL'
+    assert signal.contract.expiry.isoformat() == '2027-01-15'
+    assert signal.limit_price == Decimal('3.21')
+
+
+def test_compact_entry_without_premium_still_rejected():
+    assert parse_regex('## CRCL 60 C 1/15/27 @everyone', NOW) is None
+
+
+def test_hybrid_prefers_regex_over_ai_for_compact_entry():
+    import asyncio
+
+    class Completions:
+        async def parse(self, **kwargs):
+            raise AssertionError('AI must not run when regex already matched')
+    client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
+    result = asyncio.run(HybridParser(client).parse('## CRCL 60 C 1/15/27 "3.21" @everyone', NOW))
+    assert result is not None
+    assert result.contract.symbol == 'CRCL'
+    assert result.limit_price == Decimal('3.21')
+
+
 @pytest.mark.asyncio
 async def test_ai_fallback_parses_unstructured_followups():
     class Completions:

@@ -23,18 +23,25 @@ class HybridParser:
 
     async def parse(self, text, now=None):
         now = now or datetime.now(timezone.utc)
+        # Deterministic formats win first so compact alerts are never lost to AI caution.
+        regex_hit = parse_regex(text, now)
+        if regex_hit is not None:
+            return regex_hit
         if self.client is None:
-            return parse_regex(text, now)
+            return None
         response = await self.client.chat.completions.parse(
             model='gpt-4o-mini', temperature=0, response_format=Extraction,
             messages=[{'role': 'system', 'content':
                 f'You extract actionable options trading signals from Discord chat messages. Current date: {now.date()}. '
                 'Messages like "in NVDA 11/6 185C @ 2.80" are actionable ENTRY signals. '
+                'Compact alerts like "## CRCL 60 C 1/15/27 \\"3.21\\"" or "CRCL 60 C 1/15/27 3.21" are actionable ENTRY '
+                '(ticker, strike, C/P, expiry, premium) even without the words buy/in/filled. '
                 'Messages like "trimming NVDA @ 15%" or "trimming GOOGL @ 10%" are actionable TRIM signals. '
                 'Messages like "all out of NVDA" or "all out NVDA" are actionable ALL_OUT signals. '
                 'Ignore mentions like @everyone and emojis like 🔮. '
                 'Set actionable=true for ENTRY, TRIM, RELOAD, MOVE_STOP_BREAKEVEN, or ALL_OUT. '
-                'Set actionable=false ONLY for pure conversational chit-chat with no ticker.'}, {'role': 'user', 'content': text}])
+                'Set actionable=false for pure conversational chit-chat, DD commentary, or price talk with no '
+                'complete option contract (ticker+strike+C/P+expiry+premium for entries).'}, {'role': 'user', 'content': text}])
         result = response.choices[0].message.parsed
         if result is None or not result.actionable:
             return None
