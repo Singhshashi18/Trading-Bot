@@ -108,6 +108,50 @@ def test_compact_entry_without_premium_still_rejected():
     assert parse_regex('## CRCL 60 C 1/15/27 @everyone', NOW) is None
 
 
+@pytest.mark.parametrize('text,symbol,strike,kind,expiry,limit', [
+    ('Filled starters NVDA March 19th 170 Calls at 6.50 @here', 'NVDA', '170', 'CALL', '2027-03-19', '6.50'),
+    ("Filled starters FIS March 19th 27' 27.5 Calls at 1.85 @here", 'FIS', '27.5', 'CALL', '2027-03-19', '1.85'),
+    ('Filled on APTV January 15th 40 Calls starter size at 2.20 @here', 'APTV', '40', 'CALL', '2027-01-15', '2.20'),
+    ('Filled starter position January 15th SPY 700 Puts at 7.65 @here', 'SPY', '700', 'PUT', '2027-01-15', '7.65'),
+])
+def test_month_name_filled_entries(text, symbol, strike, kind, expiry, limit):
+    signal = parse_regex(text, NOW)
+    assert signal is not None
+    assert signal.action == 'ENTRY'
+    assert signal.contract.symbol == symbol
+    assert signal.contract.strike == Decimal(strike)
+    assert signal.contract.contract_type == kind
+    assert signal.contract.expiry.isoformat() == expiry
+    assert signal.limit_price == Decimal(limit)
+
+
+@pytest.mark.parametrize('text,action,symbol', [
+    ('all out META @ 100%\n\n585C', 'ALL_OUT', 'META'),
+    ('trimming META @ 85%\n\n585C', 'TRIM', 'META'),
+    ('trimming META @ 85% @everyone\n\n590C', 'TRIM', 'META'),
+    ('trimming QQQ @everyone +50 dollars per con', 'TRIM', 'QQQ'),
+])
+def test_followups_with_trailing_contract_noise(text, action, symbol):
+    signal = parse_regex(text, NOW)
+    assert signal is not None
+    assert signal.action == action
+    assert signal.symbol == symbol
+
+
+def test_loading_inline_entry_with_premium():
+    signal = parse_regex('<@123> loading SPY 11/24 709P @ 3.58 @everyone', NOW)
+    assert signal is not None
+    assert signal.action == 'ENTRY'
+    assert signal.contract.symbol == 'SPY'
+    assert signal.contract.strike == Decimal('709')
+    assert signal.contract.contract_type == 'PUT'
+    assert signal.limit_price == Decimal('3.58')
+
+
+def test_loading_without_premium_still_rejected():
+    assert parse_regex('loading SPY 11/24 709P @here', NOW) is None
+
+
 def test_hybrid_prefers_regex_over_ai_for_compact_entry():
     import asyncio
 
