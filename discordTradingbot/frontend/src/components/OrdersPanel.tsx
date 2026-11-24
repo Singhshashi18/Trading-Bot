@@ -115,7 +115,19 @@ export default function OrdersPanel({ embedded = false }: { embedded?: boolean }
             </thead>
             <tbody className="divide-y divide-[var(--border)] text-xs">
               {orders.map((ord) => (
-                <tr key={ord.id} className="hover:bg-[var(--surface-2)]/60 transition-colors">
+                <tr
+                  key={ord.id}
+                  role="button"
+                  tabIndex={0}
+                  className="desk-row-clickable transition-colors"
+                  onClick={() => setInfoOrder(ord)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setInfoOrder(ord);
+                    }
+                  }}
+                >
                   <td className="py-3.5 px-4 font-mono text-[var(--muted)]">
                     {ord.created_at ? new Date(ord.created_at).toLocaleString() : ord.time || '—'}
                   </td>
@@ -142,14 +154,14 @@ export default function OrdersPanel({ embedded = false }: { embedded?: boolean }
                     <StatusChip status={ord.status} />
                   </td>
                   <td className="py-3.5 px-4 text-[var(--muted)] text-[11px] max-w-xs truncate">{ord.note || 'Broker order'}</td>
-                  <td className="py-3.5 px-4">
+                  <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1.5">
                       <IconButton label="Order details" onClick={() => setInfoOrder(ord)}>
                         <InfoIcon className="w-3.5 h-3.5" />
                       </IconButton>
                       {ord.status === 'Working' ? (
                         <IconButton
-                          label="Cancel order"
+                          label="Cancel / delete order"
                           tone="danger"
                           disabled={busyId === ord.id}
                           onClick={() => setCancelOrderRow(ord)}
@@ -175,7 +187,33 @@ export default function OrdersPanel({ embedded = false }: { embedded?: boolean }
       </div>
 
       {infoOrder && (
-        <DeskModal title="Order details" onClose={() => setInfoOrder(null)}>
+        <DeskModal
+          title="Order details"
+          onClose={() => setInfoOrder(null)}
+          footer={
+            infoOrder.status === 'Working' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setInfoOrder(null)}
+                  className="desk-focus px-3.5 py-2 rounded-[var(--radius-sm)] text-xs font-semibold border border-[var(--border-strong)] text-[var(--text)]"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCancelOrderRow(infoOrder);
+                    setInfoOrder(null);
+                  }}
+                  className="desk-focus px-3.5 py-2 rounded-[var(--radius-sm)] text-xs font-semibold bg-[var(--loss-bg)] border border-[rgba(138,74,65,0.7)] text-[var(--loss-text)]"
+                >
+                  Cancel / delete order
+                </button>
+              </>
+            ) : undefined
+          }
+        >
           <dl className="space-y-2.5 text-xs">
             {[
               ['Order ID', infoOrder.id],

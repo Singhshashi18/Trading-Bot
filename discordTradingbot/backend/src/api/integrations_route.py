@@ -1,12 +1,14 @@
 """Integrations and credentials management endpoints."""
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from decimal import Decimal
 
+import httpx
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, SecretStr
 from sqlalchemy import select
 
 from src.models.db_models import AuditLog
@@ -114,12 +116,72 @@ def apply_channels_to_settings(settings, channels: list[DiscordChannel]) -> None
     settings.discord_alert_channel_id = _enabled_csv(channels)
 
 
+def _discord_auth_headers(token: str) -> dict[str, str]:
+    raw = (token or '').strip()
+    auth = raw if raw.startswith('Bot ') else raw
+    return {
+        'Authorization': auth,
+        'User-Agent': 'Mozilla/5.0 (compatible; OptionsDesk/1.0)',
+        'Accept': '*/*',
+    }
+
+
+async def _fetch_discord_channel_name(client: httpx.AsyncClient, channel_id: str, token: str) -> str | None:
+    try:
+        resp = await client.get(
+            f'https://discord.com/api/v10/channels/{channel_id}',
+            headers=_discord_auth_headers(token),
+        )
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        name = (data.get('name') or '').strip() if isinstance(data, dict) else ''
+        return name[:64] if name else None
+    except Exception:
+        return None
+
+
+async def enrich_channel_names(channels: list[DiscordChannel], settings) -> list[DiscordChannel]:
+    """Fill blank labels from Discord channel metadata when a token is available."""
+    if not channels:
+        return channels
+    user_tok = settings.discord_user_token.get_secret_value()
+    bot_tok = settings.discord_bot_token.get_secret_value()
+    token = ''
+    if user_tok and len(user_tok) > 10:
+        token = user_tok
+    elif bot_tok and len(bot_tok) > 10:
+        token = bot_tok if bot_tok.startswith('Bot ') else f'Bot {bot_tok}'
+    if not token:
+        return channels
+
+    missing = [c for c in channels if not (c.label or '').strip()]
+    if not missing:
+        return channels
+
+    async with httpx.AsyncClient(timeout=4.0, trust_env=False) as client:
+        names = await asyncio.gather(
+            *[_fetch_discord_channel_name(client, c.id, token) for c in missing]
+        )
+
+    by_id = {c.id: name for c, name in zip(missing, names) if name}
+    if not by_id:
+        return channels
+
+    enriched = [
+        DiscordChannel(id=c.id, enabled=c.enabled, label=(c.label or '').strip() or by_id.get(c.id, ''))
+        for c in channels
+    ]
+    return enriched
+
+
 def register_integrations_routes(app, settings, parser, manager):
     @app.get('/api/integrations', response_model=IntegrationsStatus)
     async def get_integrations():
         channels = await load_channel_registry(manager.db, settings)
         if not channels:
             channels = _channels_from_csv(settings.discord_alert_channel_id)
+        channels = await enrich_channel_names(channels, settings)
         user_tok = settings.discord_user_token.get_secret_value()
         bot_tok = settings.discord_bot_token.get_secret_value()
         oai_key = settings.openai_api_key.get_secret_value()

@@ -246,3 +246,14 @@ label:has(input[type='checkbox']),
 label:has(input[type='radio']) {
   cursor: pointer;
 }
+
+/* Clickable data rows */
+tr.desk-row-clickable,
+[role='row'].desk-row-clickable {
+  cursor: pointer;
+}
+
+tr.desk-row-clickable:hover,
+[role='row'].desk-row-clickable:hover {
+  background: rgba(42, 40, 38, 0.55);
+}

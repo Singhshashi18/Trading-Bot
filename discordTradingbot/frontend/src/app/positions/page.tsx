@@ -104,13 +104,25 @@ export default function PositionsPage() {
 
       <div className="space-y-4">
         {positions.map((pos) => (
-          <div key={pos.id} className="panel p-5 sm:p-6">
+          <div
+            key={pos.id}
+            role="button"
+            tabIndex={0}
+            className="panel p-5 sm:p-6 cursor-pointer hover:border-[var(--border-strong)] transition-colors"
+            onClick={() => setInfoPos(pos)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setInfoPos(pos);
+              }
+            }}
+          >
             <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
               <div>
                 <h3 className="text-base font-display font-medium text-[var(--text)]">{pos.contract}</h3>
                 <p className="text-xs text-[var(--muted)]">{pos.openedTime}</p>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
                 <div className="text-right">
                   <span
                     className={`text-base font-semibold tabular-nums ${
@@ -128,7 +140,7 @@ export default function PositionsPage() {
                   <IconButton label="Edit position" tone="accent" onClick={() => setEditPos(pos)}>
                     <PencilIcon className="w-3.5 h-3.5" />
                   </IconButton>
-                  <IconButton label="Close position" tone="danger" onClick={() => setClosePos(pos)}>
+                  <IconButton label="Close / delete position" tone="danger" onClick={() => setClosePos(pos)}>
                     <TrashIcon className="w-3.5 h-3.5" />
                   </IconButton>
                 </div>

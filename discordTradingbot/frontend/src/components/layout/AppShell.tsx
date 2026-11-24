@@ -4,7 +4,6 @@ import { ReactNode, useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import Sidebar from './Sidebar';
 import LoginScreen from '../LoginScreen';
-import ProtectionBanner from '../ProtectionBanner';
 import ToastHost from '../ui/ToastHost';
 import CommandPalette from '../CommandPalette';
 
@@ -103,7 +102,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
           className="max-w-[1280px] mx-auto"
           style={{ padding: 'var(--space-page)' }}
         >
-          <ProtectionBanner />
           {children}
         </main>
       </div>

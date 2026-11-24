@@ -23,6 +23,12 @@ type Integrations = {
   listener_restart_supported: boolean;
 };
 
+function channelDisplayName(channel: Channel) {
+  const label = (channel.label || '').trim();
+  if (label) return label.startsWith('#') ? label : `#${label}`;
+  return `#${channel.id.slice(-6)}`;
+}
+
 export default function IntegrationsPage() {
   const { token } = useAuth();
   const { pushToast } = useUiPrefs();
@@ -114,11 +120,11 @@ export default function IntegrationsPage() {
   };
 
   const modeLabel = data?.paper_trading ? 'Paper' : 'Live';
-  const broker = (data?.active_broker || '—').toUpperCase();
   const enabledCount = channels.filter((c) => c.enabled).length;
+  const namedChannels = channels.filter((c) => c.enabled);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Integrations"
         subtitle="Connected Discord channels and Webull account — add, pause, or remove capture sources."
@@ -131,19 +137,15 @@ export default function IntegrationsPage() {
         </p>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {/* Webull */}
         <section className="relative overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[linear-gradient(160deg,rgba(217,119,87,0.16),transparent_42%),var(--surface)] shadow-[var(--shadow-1)]">
           <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[rgba(217,119,87,0.7)] to-transparent" />
-          <div className="p-6 space-y-5">
+          <div className="p-5 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] uppercase tracking-[0.16em] text-[var(--accent)] font-semibold">Broker</p>
-                <h2 className="mt-1 text-2xl font-display text-[var(--text)]">Webull</h2>
-                <p className="text-xs text-[var(--muted)] mt-1">
-                  {broker} · {modeLabel}
-                  {data?.live_trading_enabled ? ' · live flag on' : ''}
-                </p>
+                <h2 className="mt-1 text-xl font-display text-[var(--text)]">Webull</h2>
               </div>
               <span
                 className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
@@ -152,48 +154,35 @@ export default function IntegrationsPage() {
                     : 'bg-[var(--warn-bg)] text-[var(--warn-text)]'
                 }`}
               >
-                {data?.webull_configured ? 'Connected' : 'Setup needed'}
+                {data?.webull_configured ? `${modeLabel} · Connected` : 'Setup needed'}
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[rgba(0,0,0,0.18)] p-4">
+              <div className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[rgba(0,0,0,0.18)] p-3.5">
                 <p className="text-[11px] text-[var(--muted)]">Account</p>
                 <p className="mt-1 font-mono text-sm text-[var(--text)]">
                   {data?.webull_account_id_masked || '—'}
                 </p>
               </div>
-              <div className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[rgba(0,0,0,0.18)] p-4">
+              <div className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[rgba(0,0,0,0.18)] p-3.5">
                 <p className="text-[11px] text-[var(--muted)]">Balance</p>
-                <p className="mt-1 font-display text-xl text-[var(--text)] tabular-nums">
+                <p className="mt-1 font-display text-lg text-[var(--text)] tabular-nums">
                   {data?.webull_balance != null ? `$${Number(data.webull_balance).toLocaleString()}` : '—'}
                 </p>
               </div>
             </div>
-
-            <p className="text-[11px] text-[var(--muted)] leading-relaxed">
-              Keys stay on the server. Use Settings for paper/live mode. This card reflects the account the desk is
-              trading against right now.
-            </p>
           </div>
         </section>
 
         {/* Discord summary */}
         <section className="relative overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[linear-gradient(160deg,rgba(88,101,242,0.14),transparent_40%),var(--surface)] shadow-[var(--shadow-1)]">
           <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[rgba(88,101,242,0.65)] to-transparent" />
-          <div className="p-6 space-y-5">
+          <div className="p-5 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] uppercase tracking-[0.16em] text-[#9aa3ff] font-semibold">Alerts</p>
-                <h2 className="mt-1 text-2xl font-display text-[var(--text)]">Discord</h2>
-                <p className="text-xs text-[var(--muted)] mt-1">
-                  Poll every {data?.scrape_interval_seconds ?? '—'}s ·{' '}
-                  {data?.discord_user_token_configured
-                    ? 'user token set'
-                    : data?.discord_bot_token_configured
-                      ? 'bot token set'
-                      : 'no token'}
-                </p>
+                <h2 className="mt-1 text-xl font-display text-[var(--text)]">Discord</h2>
               </div>
               <span
                 className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
@@ -206,47 +195,55 @@ export default function IntegrationsPage() {
               </span>
             </div>
 
-            <div className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[rgba(0,0,0,0.18)] p-4">
-              <p className="text-[11px] text-[var(--muted)]">Active channels</p>
-              <p className="mt-1 font-display text-3xl text-[var(--text)]">{enabledCount}</p>
-              <p className="text-[11px] text-[var(--muted)] mt-1">{channels.length} total on file</p>
+            <div className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[rgba(0,0,0,0.18)] p-3.5">
+              <p className="text-[11px] text-[var(--muted)] mb-2">Channels</p>
+              {namedChannels.length === 0 ? (
+                <p className="text-sm text-[var(--muted)]">None active</p>
+              ) : (
+                <ul className="flex flex-wrap gap-1.5">
+                  {namedChannels.map((ch) => (
+                    <li
+                      key={ch.id}
+                      className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[11px] font-medium text-[var(--text)]"
+                      title={ch.id}
+                    >
+                      {channelDisplayName(ch)}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         </section>
       </div>
 
-      {/* Channel manager */}
+      {/* Channel manager — compact */}
       <section className="panel overflow-hidden">
-        <div className="px-5 py-4 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-[var(--text)]">Discord channels</h3>
-            <p className="text-xs text-[var(--muted)] mt-0.5">
-              Toggle off to pause capture without deleting. Add a channel ID from Discord (Copy Channel ID).
-            </p>
-          </div>
+        <div className="px-4 py-2.5 border-b border-[var(--border)]">
+          <h3 className="text-xs font-semibold text-[var(--text)]">Discord channels</h3>
         </div>
 
         <div className="divide-y divide-[var(--border)]">
           {channels.length === 0 && (
-            <p className="px-5 py-8 text-sm text-[var(--muted)]">No channels yet — add one below.</p>
+            <p className="px-4 py-5 text-xs text-[var(--muted)]">No channels yet — add one below.</p>
           )}
           {channels.map((channel) => (
             <div
               key={channel.id}
-              className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[var(--surface-2)]/40 transition-colors"
+              className="px-4 py-2 flex items-center justify-between gap-3 hover:bg-[var(--surface-2)]/40 transition-colors"
             >
               <div className="min-w-0">
-                <p className="text-sm font-medium text-[var(--text)] truncate">
-                  {channel.label || `Channel ${channel.id.slice(-6)}`}
+                <p className="text-xs font-medium text-[var(--text)] truncate">
+                  {channelDisplayName(channel)}
                 </p>
-                <p className="text-[11px] font-mono text-[var(--muted)] mt-0.5">{channel.id}</p>
+                <p className="text-[10px] font-mono text-[var(--muted)] mt-0.5 truncate">{channel.id}</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => toggleChannel(channel.id)}
-                  className={`desk-focus relative h-7 w-12 rounded-full border transition-colors ${
+                  className={`desk-focus relative h-4 w-7 rounded-full border transition-colors ${
                     channel.enabled
                       ? 'bg-[var(--gain)] border-transparent'
                       : 'bg-[var(--surface-inset)] border-[var(--border-strong)]'
@@ -255,8 +252,8 @@ export default function IntegrationsPage() {
                   aria-label={channel.enabled ? 'Disable channel' : 'Enable channel'}
                 >
                   <span
-                    className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                      channel.enabled ? 'left-6' : 'left-0.5'
+                    className={`absolute top-[1px] h-3 w-3 rounded-full bg-white shadow transition-transform ${
+                      channel.enabled ? 'left-[13px]' : 'left-[1px]'
                     }`}
                   />
                 </button>
@@ -264,7 +261,7 @@ export default function IntegrationsPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => setRemoveTarget(channel)}
-                  className="desk-focus px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-semibold border border-[rgba(238,138,123,0.35)] text-[var(--loss-text)] hover:bg-[var(--loss-bg)]"
+                  className="desk-focus px-2 py-1 rounded-[var(--radius-sm)] text-[10px] font-semibold border border-[rgba(238,138,123,0.35)] text-[var(--loss-text)] hover:bg-[var(--loss-bg)]"
                 >
                   Remove
                 </button>
@@ -273,27 +270,26 @@ export default function IntegrationsPage() {
           ))}
         </div>
 
-        <form onSubmit={addChannel} className="px-5 py-4 border-t border-[var(--border)] bg-[var(--surface-inset)]/40">
-          <p className="text-xs font-semibold text-[var(--text)] mb-3">Add channel</p>
+        <form onSubmit={addChannel} className="px-4 py-3 border-t border-[var(--border)] bg-[var(--surface-inset)]/40">
           <div className="flex flex-col sm:flex-row gap-2">
             <input
               value={newId}
               onChange={(e) => setNewId(e.target.value)}
               placeholder="Channel ID"
-              className="desk-focus flex-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-xs font-mono text-[var(--text)]"
+              className="desk-focus flex-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] font-mono text-[var(--text)]"
             />
             <input
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
-              placeholder="Label (optional)"
-              className="desk-focus flex-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-xs text-[var(--text)]"
+              placeholder="Name (optional)"
+              className="desk-focus flex-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-[11px] text-[var(--text)]"
             />
             <button
               type="submit"
               disabled={busy || !newId.trim()}
-              className="desk-focus px-4 py-2.5 rounded-[var(--radius-sm)] text-xs font-semibold bg-[var(--accent)] text-[#1a120e] hover:bg-[var(--accent-hover)] disabled:opacity-40"
+              className="desk-focus px-3 py-1.5 rounded-[var(--radius-sm)] text-[11px] font-semibold bg-[var(--accent)] text-[#1a120e] hover:bg-[var(--accent-hover)] disabled:opacity-40"
             >
-              Add channel
+              Add
             </button>
           </div>
         </form>

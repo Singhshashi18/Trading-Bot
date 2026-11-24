@@ -147,7 +147,19 @@ function TradeHistory() {
               </thead>
               <tbody>
                 {page.items.map((t) => (
-                  <tr key={t.id} className="border-b border-[var(--border)] hover:bg-[var(--surface-2)]/40">
+                  <tr
+                    key={t.id}
+                    role="button"
+                    tabIndex={0}
+                    className="desk-row-clickable border-b border-[var(--border)]"
+                    onClick={() => setInfoTrade(t)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setInfoTrade(t);
+                      }
+                    }}
+                  >
                     <td className="p-4" style={{ paddingTop: 'var(--row-pad-y)', paddingBottom: 'var(--row-pad-y)' }}>
                       {new Date(t.created_at).toLocaleString()}
                     </td>
@@ -159,7 +171,7 @@ function TradeHistory() {
                     <td className={`p-4 tabular-money ${Number(t.pnl) >= 0 ? 'text-[var(--gain)]' : 'text-[var(--loss)]'}`}>
                       {money(t.pnl)}
                     </td>
-                    <td className="p-4 text-right">
+                    <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <IconButton label="Trade details" onClick={() => setInfoTrade(t)}>
                         <InfoIcon className="w-3.5 h-3.5" />
                       </IconButton>
