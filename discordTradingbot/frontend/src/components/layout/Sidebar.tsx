@@ -28,8 +28,7 @@ const navItems = [
   { href: '/history', label: 'History', icon: RadioIcon },
   { href: '/risk', label: 'Risk and limits', icon: ShieldIcon },
   { href: '/concentration', label: 'Concentration', icon: ShieldIcon },
-  { href: '/health', label: 'Health', icon: ActivityIcon },
-  { href: '/sources', label: 'Sources', icon: RadioIcon },
+  { href: '/integrations', label: 'Integrations', icon: RadioIcon },
   { href: '/settings', label: 'Settings', icon: SlidersIcon },
 ];
 
@@ -63,8 +62,13 @@ export default function Sidebar({
 }) {
   const pathname = usePathname();
   const { user, logout, token } = useAuth();
-  const { density, toggleDensity } = useUiPrefs();
+  const { density, toggleDensity, pushToast } = useUiPrefs();
   const [status, setStatus] = useState<Status | null>(null);
+
+  const handleSignOut = () => {
+    pushToast('You are signed out of the trading desk.', 'info', 'Signed out');
+    logout();
+  };
   const [syncedAt, setSyncedAt] = useState<Date | null>(null);
   const [internalCollapsed, setInternalCollapsed] = useState(false);
 
@@ -236,7 +240,8 @@ export default function Sidebar({
               </div>
             </div>
             <button
-              onClick={logout}
+              type="button"
+              onClick={handleSignOut}
               title="Sign out of trading desk"
               className="desk-focus text-[11px] font-medium text-[var(--muted)] hover:text-[var(--loss)] transition-colors px-2 py-1 rounded"
             >
@@ -245,7 +250,8 @@ export default function Sidebar({
           </div>
         ) : (
           <button
-            onClick={logout}
+            type="button"
+            onClick={handleSignOut}
             title="Sign out"
             className="desk-focus w-full flex justify-center py-2 rounded-[var(--radius-sm)] text-[var(--muted)] hover:text-[var(--loss)] hover:bg-[var(--surface)] transition-colors"
           >

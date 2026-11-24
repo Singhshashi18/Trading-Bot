@@ -12,14 +12,14 @@ import {
 
 export type Density = 'comfortable' | 'compact';
 export type ToastKind = 'ok' | 'error' | 'info';
-export type ToastItem = { id: string; message: string; kind: ToastKind };
+export type ToastItem = { id: string; title?: string; message: string; kind: ToastKind };
 
 type UiPrefsContextValue = {
   density: Density;
   setDensity: (d: Density) => void;
   toggleDensity: () => void;
   toasts: ToastItem[];
-  pushToast: (message: string, kind?: ToastKind) => void;
+  pushToast: (message: string, kind?: ToastKind, title?: string) => void;
   dismissToast: (id: string) => void;
 };
 
@@ -58,12 +58,12 @@ export function UiPrefsProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const pushToast = useCallback((message: string, kind: ToastKind = 'ok') => {
+  const pushToast = useCallback((message: string, kind: ToastKind = 'ok', title?: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev.slice(-3), { id, message, kind }]);
+    setToasts((prev) => [...prev.slice(-3), { id, title, message, kind }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3400);
+    }, 4200);
   }, []);
 
   const value = useMemo(

@@ -29,7 +29,7 @@ export default function IconButton({
       type="button"
       title={label}
       aria-label={label}
-      className={`desk-focus inline-flex items-center justify-center h-8 w-8 rounded-[var(--radius-sm)] border transition-colors disabled:opacity-40 ${toneClass[tone]} ${className}`}
+      className={`desk-focus cursor-pointer inline-flex items-center justify-center h-8 w-8 rounded-[var(--radius-sm)] border transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:-translate-y-px ${toneClass[tone]} ${className}`}
       {...rest}
     >
       {children}

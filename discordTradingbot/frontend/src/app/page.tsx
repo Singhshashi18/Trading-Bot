@@ -85,10 +85,14 @@ export default function CockpitPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || `Pause failed (HTTP ${res.status})`);
-      pushToast(next ? 'Automation paused.' : 'Automation resumed.');
+      if (next) {
+        pushToast('New Discord entries are blocked. Open positions stay managed.', 'info', 'Bot paused');
+      } else {
+        pushToast('Bot will place entries when risk checks pass.', 'ok', 'Bot resumed');
+      }
       await refresh();
     } catch (e) {
-      pushToast(e instanceof Error ? e.message : 'Pause control failed', 'error');
+      pushToast(e instanceof Error ? e.message : 'Could not change pause state.', 'error', 'Pause failed');
     } finally {
       setBusy(false);
     }
@@ -107,10 +111,10 @@ export default function CockpitPage() {
       if (!res.ok) throw new Error(data.detail || `Kill switch failed (HTTP ${res.status})`);
       setEmergencyModal(false);
       setLiquidateConfirm('');
-      pushToast('Emergency stop accepted.', 'error');
+      pushToast('Emergency stop is on. New entries are locked until you restart after review.', 'error', 'Emergency stop');
       await refresh();
     } catch (e) {
-      pushToast(e instanceof Error ? e.message : 'Emergency stop failed', 'error');
+      pushToast(e instanceof Error ? e.message : 'Emergency stop did not complete.', 'error', 'Stop failed');
     } finally {
       setBusy(false);
     }

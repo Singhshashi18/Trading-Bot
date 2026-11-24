@@ -173,7 +173,7 @@ export default function RiskPage() {
     if (!editCard || !token || !config) return;
     const n = Number(editValue);
     if (!Number.isFinite(n) || n < 0) {
-      pushToast('Enter a valid non-negative number.', 'error');
+      pushToast('Enter a valid non-negative number.', 'error', 'Invalid value');
       return;
     }
     setBusy(true);
@@ -204,11 +204,11 @@ export default function RiskPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || `Save failed (HTTP ${res.status})`);
-      pushToast(`${editCard.label} updated.`);
+      pushToast(`${editCard.label} is now ${editValue}.`, 'ok', 'Risk limit updated');
       setEditCard(null);
       await load();
     } catch (e) {
-      pushToast(e instanceof Error ? e.message : 'Save failed', 'error');
+      pushToast(e instanceof Error ? e.message : 'Save failed', 'error', 'Update failed');
     } finally {
       setBusy(false);
     }

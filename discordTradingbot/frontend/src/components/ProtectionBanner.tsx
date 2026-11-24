@@ -27,8 +27,8 @@ export default function ProtectionBanner() {
         Protection degraded: stops are <strong>software-only</strong> (polling). If this process or broker API dies,
         positions are unprotected until restart.
       </span>
-      <Link href="/health" className="underline hover:text-[var(--text)]">
-        Health
+      <Link href="/integrations" className="underline hover:text-[var(--text)]">
+        Integrations
       </Link>
     </div>
   );

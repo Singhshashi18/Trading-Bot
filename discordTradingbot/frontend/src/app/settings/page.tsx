@@ -2,6 +2,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import PageHeader from '../../components/layout/PageHeader';
 import { useAuth } from '../../context/AuthContext';
+import { useUiPrefs } from '../../context/UiPrefsContext';
 import { authHeaders } from '../../lib/auth';
 import type { RiskConfig, Status } from '../../lib/types';
 
@@ -9,10 +10,10 @@ type HistoryItem = { event: string; time: string };
 
 export default function SettingsPage() {
   const { token } = useAuth();
+  const { pushToast } = useUiPrefs();
   const [mode, setMode] = useState<'paper' | 'live'>('paper');
   const [liveConfirmModal, setLiveConfirmModal] = useState(false);
   const [confirmInput, setConfirmInput] = useState('');
-  const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<HistoryItem[]>([]);
@@ -32,12 +33,13 @@ export default function SettingsPage() {
     flattenEt: '',
   });
 
-  const notify = (msg: string, isError = false) => {
-    if (isError) setError(msg);
-    else {
+  const notify = (msg: string, isError = false, title?: string) => {
+    if (isError) {
+      setError(msg);
+      pushToast(msg, 'error', title || 'Settings error');
+    } else {
       setError('');
-      setToast(msg);
-      setTimeout(() => setToast(null), 3500);
+      pushToast(msg, 'ok', title || 'Settings updated');
     }
   };
 
@@ -106,10 +108,10 @@ export default function SettingsPage() {
       pushHistory(
         `Limits saved · max ${form.maxPosition} · stop ${form.stopLoss}% · daily loss ${form.dailyLoss} · positions ${form.maxPositions}`
       );
-      notify('Risk limits saved to backend.');
+      notify('Risk limits are saved on the running desk.', false, 'Limits saved');
       await load();
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Save failed', true);
+      notify(err instanceof Error ? err.message : 'Save failed', true, 'Save failed');
     } finally {
       setBusy(false);
     }
@@ -130,15 +132,18 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error(data.detail || `Mode update failed (HTTP ${res.status})`);
       setMode(target);
       setLiveConfirmModal(false);
+      setConfirmInput('');
       pushHistory(target === 'paper' ? 'Requested paper / sandbox mode' : 'Requested live trading flags');
       notify(
         target === 'paper'
-          ? 'Paper/sandbox flags updated in process settings. Restart may be required for broker rebuild.'
-          : 'Live flags updated in process settings. Restart may be required; LIVE_TRADING_ENABLED must also be true in .env.'
+          ? 'Paper/sandbox flags updated. Restart may be required for the broker path.'
+          : 'Live flags updated. Restart may be required; LIVE_TRADING_ENABLED must also be true in server env.',
+        false,
+        target === 'paper' ? 'Switched toward paper' : 'Switched toward live'
       );
       await load();
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Mode update failed', true);
+      notify(err instanceof Error ? err.message : 'Mode update failed', true, 'Mode change failed');
     } finally {
       setBusy(false);
     }
@@ -152,11 +157,6 @@ export default function SettingsPage() {
         statusChip={status ? `${status.state} · ${status.paper ? 'Paper' : 'Live'}` : 'Loading…'}
       />
 
-      {toast && (
-        <div className="p-3 rounded-xl border border-[#86C79A] bg-[#243A2C] text-[#9AD6AC] text-xs font-semibold">
-          {toast}
-        </div>
-      )}
       {error && (
         <div role="alert" className="p-3 rounded-xl border border-[#EE8A7B]/40 bg-[#3A2220] text-[#F4A99C] text-xs">
           {error}

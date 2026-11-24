@@ -120,27 +120,60 @@ def build_lifespan(app, manager, bus, settings, broker, database, parser, backgr
             last_pause = await session.scalar(select(AuditLog).where(AuditLog.event == 'MANUAL_PAUSE').order_by(AuditLog.id.desc()).limit(1))
         if (settings.pause_on_start or (last_pause and last_pause.detail == 'True')) and manager.risk.state == BotState.RUNNING:
             manager.risk.set_paused(True)
-        tasks = []
-        if background:
-            tasks = [asyncio.create_task(consume()), asyncio.create_task(monitor()), asyncio.create_task(Reconciler(manager).run())]
+        # Restore Discord channel registry (enabled/disabled) saved from Integrations UI.
+        from src.api.integrations_route import apply_channels_to_settings, load_channel_registry
+        try:
+            registry = await load_channel_registry(database, settings)
+            if registry:
+                apply_channels_to_settings(settings, registry)
+        except Exception:
+            pass
+
+        core_tasks: list[asyncio.Task] = []
+        listener_tasks: list[asyncio.Task] = []
+        app.state.listener_tasks = listener_tasks
+
+        async def start_discord_listeners():
+            for task in list(listener_tasks):
+                task.cancel()
+            for task in list(listener_tasks):
+                with suppress(asyncio.CancelledError):
+                    await task
+            listener_tasks.clear()
             user_token = settings.discord_user_token.get_secret_value()
             bot_token = settings.discord_bot_token.get_secret_value()
             if user_token:
                 from src.listeners.native_discord_listener import NativeDiscordListener
-                channels = list(dict.fromkeys(channel.strip() for channel in settings.discord_alert_channel_id.split(',') if channel.strip()))
+                channels = list(dict.fromkeys(
+                    channel.strip() for channel in settings.discord_alert_channel_id.split(',') if channel.strip()
+                ))
                 for channel in channels:
-                    poller = NativeDiscordListener(user_token, channel, app.state.ingestion, interval_seconds=settings.scrape_interval_seconds, allow_bots=True, checkpoint_store=app.state.history)
-                    tasks.append(asyncio.create_task(poller.run()))
+                    poller = NativeDiscordListener(
+                        user_token, channel, app.state.ingestion,
+                        interval_seconds=settings.scrape_interval_seconds,
+                        allow_bots=True, checkpoint_store=app.state.history,
+                    )
+                    listener_tasks.append(asyncio.create_task(poller.run()))
             elif bot_token:
                 from src.listeners.discord_bot_listener import DiscordBotListener
                 listener = DiscordBotListener(bot_token, settings.discord_alert_channel_id, app.state.ingestion)
-                tasks.append(asyncio.create_task(listener.run()))
+                listener_tasks.append(asyncio.create_task(listener.run()))
+
+        app.state.restart_discord_listeners = start_discord_listeners
+
+        if background:
+            core_tasks = [
+                asyncio.create_task(consume()),
+                asyncio.create_task(monitor()),
+                asyncio.create_task(Reconciler(manager).run()),
+            ]
+            await start_discord_listeners()
         try:
             yield
         finally:
-            for task in tasks:
+            for task in [*listener_tasks, *core_tasks]:
                 task.cancel()
-            for task in tasks:
+            for task in [*listener_tasks, *core_tasks]:
                 with suppress(asyncio.CancelledError):
                     await task
             if parser.client:

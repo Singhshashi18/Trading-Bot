@@ -39,8 +39,7 @@ export default function CommandPalette({
       { id: 'history', label: 'Go to History', run: go('/history') },
       { id: 'risk', label: 'Go to Risk and limits', run: go('/risk') },
       { id: 'concentration', label: 'Go to Concentration', run: go('/concentration') },
-      { id: 'health', label: 'Go to Health', run: go('/health') },
-      { id: 'sources', label: 'Go to Sources', run: go('/sources') },
+      { id: 'integrations', label: 'Go to Integrations', run: go('/integrations') },
       { id: 'settings', label: 'Go to Settings', run: go('/settings') },
       {
         id: 'density',
