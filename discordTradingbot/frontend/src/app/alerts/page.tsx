@@ -242,7 +242,7 @@ export default function AlertsPage() {
           <EmptyState
             title={filter === 'All' ? 'Blotter is empty' : `No ${filter.toLowerCase()} alerts`}
             body="New Discord captures appear here with parse and risk outcomes. Use the simulator on this page when you need a dry run."
-            actionHref="/sources"
+            actionHref="/integrations"
             actionLabel="Check Discord sources"
           />
         )}

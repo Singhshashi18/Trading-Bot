@@ -73,12 +73,17 @@ export default function PositionsPage() {
         }),
       });
       if (!response.ok) throw new Error(`Instruction failed (HTTP ${response.status}).`);
-      pushToast(`${label} accepted for ${position.contract.symbol}.`);
+      const isClose = actionKey === 'ALL_OUT' || /close/i.test(label);
+      pushToast(
+        `${label} sent for ${position.contract.symbol}. Check Orders for broker status.`,
+        isClose ? 'info' : 'ok',
+        isClose ? 'Position close requested' : 'Position updated'
+      );
       setEditPos(null);
       setClosePos(null);
       page.refresh();
     } catch (e) {
-      pushToast(e instanceof Error ? e.message : 'Instruction failed.', 'error');
+      pushToast(e instanceof Error ? e.message : 'Position instruction failed.', 'error', 'Action failed');
     } finally {
       setBusy(false);
     }

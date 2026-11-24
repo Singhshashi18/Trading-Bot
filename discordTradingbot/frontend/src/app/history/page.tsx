@@ -40,7 +40,7 @@ function TradeHistory() {
       ),
     ].join('\n');
     downloadText('trade-history-current-page.csv', csv, 'text/csv;charset=utf-8');
-    pushToast('Current page exported.');
+    pushToast('Current history page saved as CSV.', 'ok', 'Export ready');
   };
 
   const exportAll = async () => {
@@ -56,9 +56,9 @@ function TradeHistory() {
       a.download = 'trade-history-full.csv';
       a.click();
       URL.revokeObjectURL(url);
-      pushToast('Full history CSV downloaded.');
+      pushToast('Full history CSV downloaded.', 'ok', 'Export ready');
     } catch (e) {
-      pushToast(e instanceof Error ? e.message : 'Export failed', 'error');
+      pushToast(e instanceof Error ? e.message : 'Export failed', 'error', 'Export failed');
     } finally {
       setExporting(false);
     }
@@ -89,7 +89,7 @@ function TradeHistory() {
       '— End of day sheet —',
     ];
     downloadText(`alert-desk-day-sheet-${dayKey}.txt`, lines.join('\n'), 'text/plain;charset=utf-8');
-    pushToast('Day sheet downloaded.');
+    pushToast('Day sheet downloaded.', 'ok', 'Export ready');
   };
 
   return (

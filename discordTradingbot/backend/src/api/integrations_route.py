@@ -1,25 +1,45 @@
 """Integrations and credentials management endpoints."""
-import os
-from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field, SecretStr
-from src.api.alerts_store import global_alerts_store
+from __future__ import annotations
 
-router = APIRouter(prefix='/api/integrations', tags=['integrations'])
+import json
+import re
+from decimal import Decimal
+
+from fastapi import HTTPException
+from pydantic import BaseModel, Field, SecretStr
+from sqlalchemy import select
+
+from src.models.db_models import AuditLog
+
+CHANNEL_ID_RE = re.compile(r'^\d{5,32}$')
+REGISTRY_EVENT = 'DISCORD_CHANNEL_REGISTRY'
+
+
+class DiscordChannel(BaseModel):
+    id: str
+    enabled: bool = True
+    label: str = ''
 
 
 class IntegrationsStatus(BaseModel):
     discord_channel_id: str
+    channels: list[DiscordChannel]
     discord_user_token_configured: bool
     discord_bot_token_configured: bool
     openai_key_configured: bool
     webull_configured: bool
+    webull_account_id_masked: str
+    webull_balance: str | None
     active_broker: str
     paper_trading: bool
+    live_trading_enabled: bool
     scrape_interval_seconds: int
+    listener_restart_supported: bool
 
 
 class IntegrationsUpdate(BaseModel):
     discord_channel_id: str | None = None
+    channels: list[DiscordChannel] | None = None
     discord_user_token: str | None = None
     openai_api_key: str | None = None
     webull_app_key: str | None = None
@@ -29,34 +49,126 @@ class IntegrationsUpdate(BaseModel):
     paper_trading: bool | None = None
 
 
+def _mask_account(account_id: str) -> str:
+    value = (account_id or '').strip()
+    if not value:
+        return ''
+    if len(value) <= 8:
+        return value[:2] + '…' + value[-2:]
+    return value[:4] + '…' + value[-4:]
+
+
+def _channels_from_csv(raw: str) -> list[DiscordChannel]:
+    seen: set[str] = set()
+    out: list[DiscordChannel] = []
+    for part in (raw or '').split(','):
+        cid = part.strip()
+        if not cid or cid in seen:
+            continue
+        seen.add(cid)
+        out.append(DiscordChannel(id=cid, enabled=True, label=''))
+    return out
+
+
+def _normalize_channels(channels: list[DiscordChannel]) -> list[DiscordChannel]:
+    seen: set[str] = set()
+    out: list[DiscordChannel] = []
+    for row in channels:
+        cid = str(row.id).strip()
+        if not CHANNEL_ID_RE.match(cid):
+            raise HTTPException(422, f'Invalid Discord channel id: {cid}')
+        if cid in seen:
+            continue
+        seen.add(cid)
+        out.append(DiscordChannel(id=cid, enabled=bool(row.enabled), label=(row.label or '').strip()[:64]))
+    return out
+
+
+def _enabled_csv(channels: list[DiscordChannel]) -> str:
+    return ','.join(c.id for c in channels if c.enabled)
+
+
+def _parse_registry(detail: str | None, fallback_csv: str) -> list[DiscordChannel]:
+    if detail:
+        try:
+            raw = json.loads(detail)
+            if isinstance(raw, list):
+                return _normalize_channels([DiscordChannel.model_validate(item) for item in raw])
+        except Exception:
+            pass
+    return _channels_from_csv(fallback_csv)
+
+
+async def load_channel_registry(database, settings) -> list[DiscordChannel]:
+    async with database.sessions() as session:
+        row = await session.scalar(
+            select(AuditLog)
+            .where(AuditLog.event == REGISTRY_EVENT)
+            .order_by(AuditLog.id.desc())
+            .limit(1)
+        )
+    return _parse_registry(row.detail if row else None, settings.discord_alert_channel_id)
+
+
+def apply_channels_to_settings(settings, channels: list[DiscordChannel]) -> None:
+    settings.discord_alert_channel_id = _enabled_csv(channels)
+
+
 def register_integrations_routes(app, settings, parser, manager):
     @app.get('/api/integrations', response_model=IntegrationsStatus)
     async def get_integrations():
+        channels = await load_channel_registry(manager.db, settings)
+        if not channels:
+            channels = _channels_from_csv(settings.discord_alert_channel_id)
         user_tok = settings.discord_user_token.get_secret_value()
         bot_tok = settings.discord_bot_token.get_secret_value()
         oai_key = settings.openai_api_key.get_secret_value()
         wb_key = settings.webull_app_key.get_secret_value()
+        balance = None
+        try:
+            cash = await manager.broker.get_balance()
+            balance = str(Decimal(cash))
+        except Exception:
+            balance = None
         return IntegrationsStatus(
             discord_channel_id=settings.discord_alert_channel_id,
+            channels=channels,
             discord_user_token_configured=bool(user_tok and len(user_tok) > 10),
             discord_bot_token_configured=bool(bot_tok and len(bot_tok) > 10),
             openai_key_configured=bool(oai_key and len(oai_key) > 10),
-            webull_configured=bool(wb_key and len(wb_key) > 5),
+            webull_configured=bool(wb_key and len(wb_key) > 5 and settings.webull_account_id),
+            webull_account_id_masked=_mask_account(settings.webull_account_id),
+            webull_balance=balance,
             active_broker=settings.active_broker,
             paper_trading=bool(settings.webull_paper_trading or settings.active_broker == 'paper'),
+            live_trading_enabled=bool(settings.live_trading_enabled),
             scrape_interval_seconds=settings.scrape_interval_seconds,
+            listener_restart_supported=callable(getattr(app.state, 'restart_discord_listeners', None)),
         )
 
     @app.post('/api/integrations')
     async def update_integrations(body: IntegrationsUpdate):
-        updated = []
-        if body.discord_channel_id is not None:
-            settings.discord_alert_channel_id = body.discord_channel_id.strip()
+        updated: list[str] = []
+        restart_needed = False
+
+        if body.channels is not None:
+            channels = _normalize_channels(body.channels)
+            apply_channels_to_settings(settings, channels)
+            await manager.audit(REGISTRY_EVENT, json.dumps([c.model_dump() for c in channels]))
+            updated.append('channels')
+            restart_needed = True
+        elif body.discord_channel_id is not None:
+            channels = _channels_from_csv(body.discord_channel_id)
+            apply_channels_to_settings(settings, channels)
+            await manager.audit(REGISTRY_EVENT, json.dumps([c.model_dump() for c in channels]))
             updated.append('discord_channel_id')
+            restart_needed = True
+
         if body.discord_user_token is not None:
             val = body.discord_user_token.strip()
             settings.discord_user_token = SecretStr(val)
             updated.append('discord_user_token')
+            restart_needed = True
         if body.openai_api_key is not None:
             val = body.openai_api_key.strip()
             settings.openai_api_key = SecretStr(val)
@@ -82,12 +194,18 @@ def register_integrations_routes(app, settings, parser, manager):
             settings.webull_paper_trading = body.paper_trading
             updated.append('paper_trading')
 
-        await manager.audit('INTEGRATIONS_UPDATED', ', '.join(updated))
-        return {'status': 'updated', 'fields': updated}
+        restarted = False
+        if restart_needed and callable(getattr(app.state, 'restart_discord_listeners', None)):
+            try:
+                await app.state.restart_discord_listeners()
+                restarted = True
+            except Exception as exc:
+                await manager.audit('DISCORD_LISTENER_RESTART_FAILED', str(exc)[:240])
 
-    @app.get('/api/alerts')
-    async def get_captured_alerts(limit: int = 50):
-        if not 1 <= limit <= 1000:
-            raise HTTPException(422, 'limit must be 1–1000')
-        return await manager.history.list_alerts(limit)
-
+        await manager.audit('INTEGRATIONS_UPDATED', ', '.join(updated) or 'none')
+        return {
+            'status': 'updated',
+            'fields': updated,
+            'restarted_listeners': restarted,
+            'restart_required': restart_needed and not restarted,
+        }

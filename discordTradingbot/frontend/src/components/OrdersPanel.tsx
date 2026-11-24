@@ -48,11 +48,15 @@ export default function OrdersPanel({ embedded = false }: { embedded?: boolean }
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.detail || `Cancel failed (HTTP ${res.status})`);
-      pushToast(`Cancel accepted · ${data.status || 'submitted'}`);
+      pushToast(
+        `Order ${cancelOrderRow.id.slice(0, 8)}… marked ${data.status || 'submitted'}.`,
+        'ok',
+        'Order cancelled'
+      );
       setCancelOrderRow(null);
       page.refresh();
     } catch (e) {
-      pushToast(e instanceof Error ? e.message : 'Cancel failed', 'error');
+      pushToast(e instanceof Error ? e.message : 'Broker did not accept the cancel.', 'error', 'Cancel failed');
     } finally {
       setBusyId('');
     }

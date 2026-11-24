@@ -59,7 +59,7 @@ export default function DeskCommandStrip({
           type="button"
           disabled={busy || !status || latchLocked}
           onClick={onPauseToggle}
-          className={`desk-focus px-3.5 py-2 rounded-[var(--radius-sm)] text-xs font-semibold transition-colors disabled:opacity-40 ${
+          className={`desk-focus cursor-pointer px-3.5 py-2 rounded-[var(--radius-sm)] text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
             paused
               ? 'bg-[var(--gain)] text-[#122016] hover:brightness-110'
               : 'bg-[var(--surface-2)] text-[var(--text)] border border-[var(--border-strong)] hover:bg-[var(--surface)]'
@@ -70,7 +70,7 @@ export default function DeskCommandStrip({
         <button
           type="button"
           onClick={onEmergency}
-          className="desk-focus px-3.5 py-2 rounded-[var(--radius-sm)] text-xs font-semibold bg-[var(--loss-bg)] border border-[rgba(138,74,65,0.7)] text-[var(--loss-text)] hover:bg-[#4d2926]"
+          className="desk-focus cursor-pointer px-3.5 py-2 rounded-[var(--radius-sm)] text-xs font-semibold bg-[var(--loss-bg)] border border-[rgba(138,74,65,0.7)] text-[var(--loss-text)] hover:bg-[#4d2926]"
         >
           Emergency stop
         </button>
