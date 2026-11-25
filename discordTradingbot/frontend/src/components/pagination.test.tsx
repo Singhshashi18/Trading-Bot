@@ -70,7 +70,7 @@ describe('bounded monitoring pages', () => {
     const position={key:'real-position',contract,quantity:2,average_price:'2',mark:'2.1',stop_price:'1.7',unrealized_pnl:'20',stage:0};
     const fetcher=vi.fn(async(_:string,options?:RequestInit)=>options?.method==='POST' ? {ok:false,status:409} : response([position]));
     vi.stubGlobal('fetch',fetcher);renderWithPrefs(<PositionsPage/>);
-    await screen.findByText(/SPY 600C/);fireEvent.click(screen.getByRole('button',{name:'Close position'}));
+    await screen.findByText(/SPY 600C/);fireEvent.click(screen.getByRole('button',{name:'Close / delete position'}));
     fireEvent.click(await screen.findByRole('button',{name:'Close all'}));
     expect(await screen.findByText(/Instruction failed/)).toBeInTheDocument();
     expect(screen.getAllByText(/SPY 600C/).length).toBeGreaterThan(0);
