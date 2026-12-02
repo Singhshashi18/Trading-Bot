@@ -1,8 +1,9 @@
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import pytest
 from src.config import Settings
 from src.risk.risk_manager import RiskManager, BotState
-from src.models.schemas import TradeSignal, Position
+from src.models.schemas import TradeSignal, Position, Contract
 from test_paper_broker import contract
 
 
@@ -53,6 +54,32 @@ def test_duplicate_expires_at_300_seconds():
         risk.size_entry(s, Decimal(2), Decimal(25000), [])
     now[0] = 300
     assert risk.size_entry(s, Decimal(2), Decimal(25000), []) == 25
+
+
+def test_planned_stop_blocked_when_exceeding_remaining_daily_budget():
+    settings = Settings(max_position=Decimal('210'), daily_loss_limit=Decimal('50'),
+                        stop_loss=Decimal('0.15'), max_positions=1)
+    s = TradeSignal(action='ENTRY', contract=contract(), limit_price=2)
+    # 1 contract @ $2.00 with a 15% stop → $30 planned loss; flat day allows it.
+    assert RiskManager(settings).size_entry(s, Decimal(2), Decimal(700), [], Decimal(0)) == 1
+    # Down $40 → $10 remaining < $30 planned → blocked.
+    with pytest.raises(ValueError, match='daily loss budget'):
+        RiskManager(settings).size_entry(s, Decimal(2), Decimal(700), [], Decimal(-40))
+    # Down $20 → $30 remaining == $30 planned → allowed (only exceeding blocks).
+    assert RiskManager(settings).size_entry(s, Decimal(2), Decimal(700), [], Decimal(-20)) == 1
+
+
+def test_planned_stop_counts_open_losses_against_budget():
+    settings = Settings(max_position=Decimal('210'), daily_loss_limit=Decimal('50'),
+                        stop_loss=Decimal('0.15'), max_positions=4)
+    s = TradeSignal(action='ENTRY', contract=contract(), limit_price=2)
+    other = Contract(symbol='QQQ', strike=500,
+                     expiry=datetime.now(timezone.utc).date() + timedelta(days=10),
+                     contract_type='CALL')
+    loser = Position(contract=other, quantity=1, average_price=2, mark='1.6', stop_price='1.7')
+    assert loser.unrealized_pnl == Decimal('-40')
+    with pytest.raises(ValueError, match='daily loss budget'):
+        RiskManager(settings).size_entry(s, Decimal(2), Decimal(700), [loser], Decimal(0))
 
 
 def test_contract_wording_variant_is_duplicate_and_chase_blocked():

@@ -41,11 +41,15 @@ async def replay(fixtures, write_report=True):
                         try:
                             await manager.handle(signal)
                         except ValueError:
-                            if not step.get('expect_blocked'):
+                            if step.get('expect_blocked'):
+                                assert manager.risk.state == BotState.PAUSED_CIRCUIT_BREAKER
+                            elif step.get('expect_rejected'):
+                                assert manager.risk.state == BotState.RUNNING
+                            else:
                                 raise
-                            assert manager.risk.state == BotState.PAUSED_CIRCUIT_BREAKER
                         else:
                             assert not step.get('expect_blocked'), 'Circuit breaker allowed an entry'
+                            assert not step.get('expect_rejected'), 'Forward budget check allowed an entry'
                     await manager.monitor()
                     if 'expect_quantity' in step:
                         quantity = sum(p.quantity for p in manager.positions.values())
@@ -56,6 +60,11 @@ async def replay(fixtures, write_report=True):
                     assert manager.risk.state == BotState.PAUSED_CIRCUIT_BREAKER
                     assert not manager.positions
                     results.append(f'Loss scenario net PnL: {manager.realized}; state: {manager.risk.state}')
+                if scenario == 'forward_block':
+                    assert -302 <= manager.realized <= -301
+                    assert manager.risk.state == BotState.RUNNING
+                    assert not manager.positions
+                    results.append(f'Forward-block scenario net PnL: {manager.realized}; state: {manager.risk.state}')
                 if scenario == 'profit':
                     assert manager.realized > 750
             finally:
@@ -65,7 +74,7 @@ async def replay(fixtures, write_report=True):
         report += f'Generated: {datetime.now(timezone.utc).isoformat()}\n\n'
         report += f'{sum(line.endswith("PASS") for line in results)} / {sum(len(v) for v in fixtures.values())} replay steps passed (100%).\n\n'
         report += '\n'.join('- ' + line for line in results)
-        report += '\n\nGross consecutive losses total $1,050; simulated fees make net loss $1,053. '
+        report += '\n\nGross consecutive losses total $1,075; simulated fees make net loss $1,078. '
         report += 'The $1,000 circuit breaker blocks the next entry.\n\n'
         report += 'This verifies deterministic parser → chain/quote validation → risk → paper broker → execution → SQLite. '
         report += 'It does not certify live broker permissions, real market fills, Discord DOM capture, or deployment.\n'

@@ -44,10 +44,10 @@ def test_accepted_alert_and_status_survive_restart(durable_url):
         expected='postgresql' if durable_url.startswith('postgresql') else 'sqlite'
         assert c.get('/api/status').json()['database_backend']==expected
         r=c.post('/api/ingest/alert',json=alert);assert r.status_code==202;identity=r.json()['alert_id']
-        assert c.get('/api/alerts').json()[0]['status']=='Queued'
+        assert c.get('/api/pages/alerts').json()['items'][0]['status']=='Queued'
     with TestClient(create_app(settings(durable_url),background=False)) as c:
         c.headers['Authorization']='Bearer durable-history-test-token'
-        assert c.get('/api/alerts').json()[0]['id']==identity
+        assert c.get('/api/pages/alerts').json()['items'][0]['id']==identity
         assert c.post('/api/ingest/alert',json=alert).status_code==409
         c.portal.call(c.app.state.history.update_alert,identity,'Rejected','Test risk rejection')
     with TestClient(create_app(settings(durable_url),background=False)) as c:
@@ -65,7 +65,7 @@ def test_interrupted_processing_is_not_replayed(durable_url):
         identity,_=c.portal.call(start)
     with TestClient(create_app(settings(durable_url),background=False)) as c:
         c.headers['Authorization']='Bearer durable-history-test-token'
-        assert c.get('/api/alerts').json()[0]['status']=='Review required'
+        assert c.get('/api/pages/alerts').json()['items'][0]['status']=='Review required'
         assert c.portal.call(c.app.state.history.next) is None
 
 
@@ -138,12 +138,12 @@ def test_linked_order_and_alert_status_survive_restart(durable_url):
         identity=c.portal.call(create)
     with TestClient(create_app(settings(durable_url),background=False)) as c:
         c.headers['Authorization']='Bearer durable-history-test-token'
-        assert c.get('/api/alerts').json()[0]['status']=='Ordered'
+        assert c.get('/api/pages/alerts').json()['items'][0]['status']=='Ordered'
         c.portal.call(c.app.state.history.save_order,Order(id='linked-pending',request=request,status='FILLED',filled_quantity=2,fill_price=2))
     with TestClient(create_app(settings(durable_url),background=False)) as c:
         c.headers['Authorization']='Bearer durable-history-test-token'
-        assert c.get('/api/alerts').json()[0]['id']==identity
-        assert c.get('/api/alerts').json()[0]['status']=='Filled'
+        assert c.get('/api/pages/alerts').json()['items'][0]['id']==identity
+        assert c.get('/api/pages/alerts').json()['items'][0]['status']=='Filled'
         assert c.get('/api/pages/orders').json()['items'][0]['status']=='Filled'
 
 
@@ -230,11 +230,11 @@ def test_uncertain_execution_is_visible_and_never_replayed(tmp_path):
         assert c.post('/api/ingest/alert',json=alert).status_code==202
         until=time.monotonic()+20
         while time.monotonic()<until:
-            rows=c.get('/api/alerts').json()
+            rows=c.get('/api/pages/alerts').json()['items']
             if rows and rows[0]['status']=='Review required':break
             time.sleep(.05)
         assert rows[0]['status']=='Review required'
     with TestClient(create_app(config,background=False)) as c:
         c.headers['Authorization']='Bearer durable-history-test-token'
-        assert c.get('/api/alerts').json()[0]['status']=='Review required'
+        assert c.get('/api/pages/alerts').json()['items'][0]['status']=='Review required'
         assert c.portal.call(c.app.state.history.next) is None

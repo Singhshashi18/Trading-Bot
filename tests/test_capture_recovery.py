@@ -24,7 +24,7 @@ def test_listener_to_dashboard_while_startup_paused(tmp_path):
         client.portal.call(deliver)
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
-            rows = client.get('/api/alerts').json()
+            rows = client.get('/api/pages/alerts').json()['items']
             if any(row['channel_id'] == '123' and row['status'] in ('Rejected','Filled') for row in rows):
                 break
             time.sleep(.02)

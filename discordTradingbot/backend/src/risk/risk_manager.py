@@ -96,4 +96,8 @@ class RiskManager:
         quantity = int((budget / (price * 100)).to_integral_value(rounding=ROUND_FLOOR))
         if quantity < 1:
             raise ValueError('Insufficient position budget or cash')
+        planned_loss = quantity * price * self.settings.stop_loss * 100
+        current_pnl = Decimal(realized) + sum((p.unrealized_pnl for p in positions), Decimal(0))
+        if planned_loss > self.settings.daily_loss_limit + current_pnl:
+            raise ValueError('Planned stop loss exceeds remaining daily loss budget')
         return quantity
