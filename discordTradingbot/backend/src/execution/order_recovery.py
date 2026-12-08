@@ -1,10 +1,20 @@
 import json
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from sqlalchemy import select
 from src.models.db_models import AuditLog, TradeRow
 from src.models.schemas import Order, OrderRequest, Position
 from src.risk.risk_manager import BotState
+
+
+TRADING_DAY_TZ = ZoneInfo('America/New_York')
+
+
+def trading_day_start(now: datetime | None = None) -> datetime:
+    """Start of the current trading day as a UTC instant (ET midnight)."""
+    current = now.astimezone(TRADING_DAY_TZ) if now is not None else datetime.now(TRADING_DAY_TZ)
+    return current.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
 
 
 class OrderRecovery:
@@ -95,7 +105,7 @@ class OrderRecovery:
 
     @staticmethod
     async def refresh_realized(db) -> Decimal:
-        midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        midnight = trading_day_start()
         async with db.sessions() as session:
             values = (await session.scalars(select(TradeRow.pnl).where(TradeRow.created_at >= midnight))).all()
         return sum((Decimal(value) for value in values), Decimal(0))

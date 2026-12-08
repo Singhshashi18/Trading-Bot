@@ -215,3 +215,23 @@ async def test_order_poll_failure_does_not_block_other_stop(manager, monkeypatch
     await manager.monitor()
     assert c.key not in manager.positions
     assert manager.risk.state == BotState.RECONCILIATION_REQUIRED
+
+
+@pytest.mark.asyncio
+async def test_realized_pnl_resets_at_et_midnight(manager):
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    from src.models.db_models import TradeRow
+    et_start = datetime.now(ZoneInfo('America/New_York')).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    async with manager.db.sessions.begin() as s:
+        s.add(TradeRow(id='t-et-today', contract_key='SPY', side='SELL', quantity=1, price=1, fee=0, pnl=Decimal('44'), created_at=et_start + timedelta(hours=1)))
+        s.add(TradeRow(id='t-et-yesterday', contract_key='SPY', side='SELL', quantity=1, price=1, fee=0, pnl=Decimal('100'), created_at=et_start - timedelta(seconds=1)))
+    await manager.refresh_realized()
+    assert manager.realized == Decimal('44')
+
+
+def test_trading_day_start_pins_et_midnight():
+    from datetime import datetime, timezone
+    from src.execution.order_recovery import trading_day_start
+    assert trading_day_start(datetime(2026, 12, 8, 4, 11, tzinfo=timezone.utc)) == datetime(2026, 12, 7, 5, 0, tzinfo=timezone.utc)
+    assert trading_day_start(datetime(2026, 7, 8, 3, 0, tzinfo=timezone.utc)) == datetime(2026, 7, 7, 4, 0, tzinfo=timezone.utc)
