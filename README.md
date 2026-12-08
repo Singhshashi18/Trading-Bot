@@ -1,4 +1,4 @@
-# Deshann options alert automation
+# Options alert automation
 
 Local Discord capture, validated options alerts, paper/live broker adapters,
 hard risk controls, persistent execution records and an authenticated dashboard.
