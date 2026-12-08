@@ -7,7 +7,7 @@ interface LoginViewProps {
 }
 
 export default function LoginView({ onConnect }: LoginViewProps) {
-  const [username, setUsername] = useState('deshann');
+  const [username, setUsername] = useState('trader');
   const [password, setPassword] = useState('••••••••');
   const [customToken, setCustomToken] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -24,7 +24,7 @@ export default function LoginView({ onConnect }: LoginViewProps) {
       <main className="bg-[#1B263B] border border-[#415A77]/50 rounded-3xl p-8 sm:p-10 max-w-md w-full shadow-2xl backdrop-blur-xl relative">
         <div className="flex items-center justify-between mb-4">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#D4C4A8] to-[#C2AF8F] text-[#0D1B2A] font-black flex items-center justify-center text-2xl shadow-lg border border-[#F4F1DE]/20">
-            D
+            A
           </div>
           <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border border-[#778D7A]/50 bg-[#778D7A]/15 text-[#778D7A]">
             <span className="w-2 h-2 rounded-full bg-[#778D7A] animate-pulse-subtle" />
@@ -33,7 +33,7 @@ export default function LoginView({ onConnect }: LoginViewProps) {
         </div>
 
         <p className="text-[11px] font-bold text-[#8E9AAF] tracking-widest uppercase">
-          DESHANN JACKSON &middot; PRIVATE TRADING DESK
+          ALERT DESK &middot; PRIVATE TRADING STATION
         </p>
         <h1 className="text-2xl font-extrabold text-[#F4F1DE] tracking-tight mt-1 mb-2 leading-tight">
           Client Execution Portal

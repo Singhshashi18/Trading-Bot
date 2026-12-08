@@ -35,7 +35,7 @@ const AuthContext = createContext<AuthContextType>({
 
 function buildUser(username: string): User {
   return {
-    username: username.trim() || 'deshann',
+    username: username.trim() || 'trader',
     name: displayNameFor(username),
     role: 'Principal Trader',
   };
@@ -52,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const restore = async () => {
       try {
         const savedToken = readStoredToken();
-        const savedUser = readStoredUsername() || 'deshann';
+        const savedUser = readStoredUsername() || 'trader';
         if (savedToken.length >= 16 && (await verifyApiToken(savedToken))) {
           if (!active) return;
           setToken(savedToken);
@@ -75,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (username: string, apiToken: string, remember = true) => {
     const cleanedToken = apiToken.trim();
-    const cleanedUser = username.trim() || 'deshann';
+    const cleanedUser = username.trim() || 'trader';
     if (cleanedToken.length < 16) {
       throw new Error('API token must be at least 16 characters');
     }

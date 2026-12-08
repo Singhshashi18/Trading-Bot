@@ -27,7 +27,7 @@ export function useTradingDesk() {
     setToken(newToken);
     if (typeof window !== 'undefined') {
       if (newToken) {
-        persistSession(readStoredUsername() || 'deshann', newToken, true);
+        persistSession(readStoredUsername() || 'trader', newToken, true);
       } else {
         clearSession();
       }

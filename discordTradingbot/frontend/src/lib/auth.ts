@@ -47,8 +47,7 @@ export function clearSession() {
 }
 
 export function displayNameFor(username: string): string {
-  const cleaned = username.trim() || 'deshann';
-  if (cleaned.toLowerCase() === 'deshann') return 'Deshann Jackson';
+  const cleaned = username.trim() || 'trader';
   return cleaned;
 }
 
